@@ -284,22 +284,23 @@ setInterval(() => {
   if (!App.isHost || !App.S || App.S.phase !== "playing") return;
   const now = Date.now();
   // periodic rebroadcast: a lost MQTT message self-heals within ~10s instead of stalling
-  if (now - (App.S._lastBcast || 0) > 9000) { broadcast(); return; }
-  if (now - (App.S._lastAct || 0) < 25000) return;
+  if (App.C && App.C.connected && now - (App.S._lastBcast || 0) > 9000) { broadcast(); return; }
+  const bot = App.bots && App.bots.includes(App.S.turn);
+  if (now - (App.S._lastAct || 0) < (bot ? 1600 : 25000)) return;
   const acts = legalActions(App.S, App.S.turn);
   if (acts.length) {
     const a = acts[Math.floor(Math.random() * acts.length)];
-    log(App.S, `${pname(App.S.turn)} was AFK — auto-played.`);
+    log(App.S, `${pname(App.S.turn)} ${bot ? "(table bot) plays a card blind." : "was AFK — auto-played."}`);
     App.S._lastAct = now;
     play(App.S, App.S.turn, a);
     broadcast();
   }
-}, 2000);
+}, 800);
 
 // ---------- entry points ----------
 function startHost(room) {
   me.name = cleanName($("#name").value);
-  App.isHost = true; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
+  App.isHost = true; App.bots = []; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
   App.mySeat = 0;
   App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby open — send friends the code " + room], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
     players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
@@ -309,8 +310,21 @@ function startHost(room) {
   render();
 }
 
+function startPractice() {
+  me.name = cleanName($("#name").value) || "You";
+  App.isHost = true; App.bots = [1, 2]; App.room = "SOLO"; App.topic = "";
+  App.mySeat = 0;
+  App.S = newGame({ players: [
+    { name: me.name, id: me.id },
+    { name: "Bot Andy", id: "bot1" },
+    { name: "Bot April", id: "bot2" }], starter: 0 });
+  App.S._lastAct = Date.now();
+  LS.plname = me.name;
+  render();
+}
+
 function startClient(room) {
-  App.isHost = false; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
+  App.isHost = false; App.bots = []; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
   LS.plname = cleanName($name.value);
   connectBroker(0, () => {
     let n = 0;
@@ -331,4 +345,5 @@ if (hash) $room.value = hash.toUpperCase();
 $name.value = me.name || ("Guest-" + ["Ron", "Leslie", "Andy", "April", "Donna", "Tom", "Ben", "Chris", "Jerry", "Jean-Ralphio", "Ann", "Mark", "Bobby", "Tammy", "Shauna", "Joan"][Math.floor(Math.random() * 16)] + "-" + String.fromCharCode(65 + Math.floor(Math.random() * 26)));
 $("#create").onclick = () => { const r = $room.value.trim() || "PARK"; startHost(r.toUpperCase().replace(/[^A-Z0-9]/gi, "")); };
 $("#joinbtn").onclick = () => { if ($room.value.trim()) startClient($room.value.trim().toUpperCase()); };
+$("#practice").onclick = startPractice;
 $("#syncbtn").onclick = () => { if (App.isHost) broadcast(); else pub({ t: "hello", name: cleanName($name.value) }); };

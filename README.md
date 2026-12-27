@@ -8,6 +8,7 @@ A Parks & Rec–themed [Love Letter](https://en.wikipedia.org/wiki/Love_Letter_(
 2. Friends open the same page, type your code, **Join** — anonymous guest names auto-generated (`Guest-Ron-A` style), no login. 2–4 players.
 3. Host hits **Start**. Everyone gets 1 face-down card; on your turn you auto-draw to 2, then play one. Effects fire on play.
 4. Round ends when the deck runs dry or everyone else is out; highest remaining card wins the round (ties → discard-pile sum). First to **3 Treats** wins the night.
+5. Alone? **Solo practice** on the landing page: you vs 2 table bots, no broker needed after load — good for learning the cards on a phone.
 
 **Cards** (24-card deck, 12 card names): Andy/Jerry/Burt (guess-a-card duels), April (peek), Ron (compare-and-out), Donna (shield), Leslie & Tammy (force redraw), Ben + Chris (play one holding the other = instant round win), Perversive Peter (trade hands), Pit Gopher (playing it = you're out).
 
