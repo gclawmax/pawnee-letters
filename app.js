@@ -178,6 +178,7 @@ function render() {
       b.onclick = () => {
         App.pick = null;
         App.S = newGame({ players: S.players.map(p => ({ name: p.name, id: p.id })), starter: 0 });
+        App.S._lastAct = Date.now();
         broadcast();
       };
       midEl.appendChild(b);
@@ -217,7 +218,7 @@ function render() {
     if (App.isHost && S.phase === "matchOver") h += `<p><button id="rematch">New match (back to lobby)</button></p>`;
     if (!App.isHost) h += `<p style="color:var(--dim)">waiting for the host…</p>`;
     box.innerHTML = h;
-    const b = $("#nextr"); if (b) b.onclick = () => { App.pick = null; if (nextRound(App.S)) broadcast(); };
+    const b = $("#nextr"); if (b) b.onclick = () => { App.pick = null; if (nextRound(App.S)) { App.S._lastAct = Date.now(); broadcast(); } };
     const rb = $("#rematch"); if (rb) rb.onclick = () => {
       App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby reopened."], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
         players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
@@ -281,7 +282,7 @@ function renderPicker(el, S, seat) {
 // host auto-play: keeps the table moving even if someone tabs away
 setInterval(() => {
   if (!App.isHost || !App.S || App.S.phase !== "playing") return;
-  if (Date.now() - App.deadline < 25000) return;
+  if (Date.now() - (App.S._lastAct || 0) < 25000) return;
   const acts = legalActions(App.S, App.S.turn);
   if (acts.length) {
     const a = acts[Math.floor(Math.random() * acts.length)];
