@@ -13,11 +13,11 @@ let mySeat = null, S = null, acts = 0, hellos = 0;
 
 const c = mqtt.connect({ protocol: "wss", host: "broker.emqx.io", port: 8084, path: "/mqtt", clientId: "plf" + Math.random().toString(16).slice(2, 8), connectTimeout: 8000 });
 
-function hello() { if (c.connected) { c.publish(topic, JSON.stringify({ t: "hello", name, from: id })); hellos++; } }
+function hello() { if (c.connected) { c.publish(topic, JSON.stringify({ t: "hello", name, from: id }), { qos: 1 }); hellos++; } }
 
 c.on("connect", () => {
   console.log("connected", topic);
-  c.subscribe(topic, { qos: 0 }, () => { hello(); });
+  c.subscribe(topic, { qos: 1 }, () => { hello(); });
   setInterval(() => { if (mySeat === null && hellos < 10) hello(); }, 2500);
 });
 
@@ -32,7 +32,7 @@ c.on("message", (t, payload) => {
     const legal = legalActions(S, mySeat);
     if (!legal.length) { console.log("no legal actions! seat", mySeat); return; }
     const a = legal[Math.floor(Math.random() * legal.length)];
-    c.publish(topic, JSON.stringify({ t: "act", seat: mySeat, a, from: id }));
+    c.publish(topic, JSON.stringify({ t: "act", seat: mySeat, a, from: id }), { qos: 1 });
     acts++;
     if (acts % 5 === 0) console.log("acted", acts, "round", S.round);
   }

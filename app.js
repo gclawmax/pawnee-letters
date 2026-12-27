@@ -59,7 +59,7 @@ function connectBroker(i, onready) {
   c.on("connect", () => {
     if (up) return; up = true;
     net("online · " + host);
-    c.subscribe(App.topic, { qos: 0 });
+    c.subscribe(App.topic, { qos: 1 });
     onready();
   });
   c.on("message", (t, payload) => {
@@ -73,15 +73,15 @@ function connectBroker(i, onready) {
 }
 
 function net(t) { $("#net").textContent = t; }
-function pub(m) { if (App.C && App.C.connected) App.C.publish(App.topic, JSON.stringify({ ...m, from: me.id }), { qos: 0 }); }
+function pub(m) { if (App.C && App.C.connected) App.C.publish(App.topic, JSON.stringify({ ...m, from: me.id }), { qos: 1 }); }
 function broadcast() {
-  App.deadline = Date.now(); // any state change restarts the AFK clock
+  if (App.S) App.S._lastBcast = Date.now();
   const s = serialize(App.S);
   pub({ t: "st", host: me.id, s });
   if (App.isHost) render(); // host's own UI updates via the same render path
 }
 function serialize(g) {
-  const { _rng, _lastAct, ...rest } = JSON.parse(JSON.stringify(g));
+  const { _rng, _lastAct, _lastBcast, ...rest } = JSON.parse(JSON.stringify(g));
   return rest;
 }
 
@@ -282,16 +282,18 @@ function renderPicker(el, S, seat) {
 // host auto-play: keeps the table moving even if someone tabs away
 setInterval(() => {
   if (!App.isHost || !App.S || App.S.phase !== "playing") return;
-  if (Date.now() - (App.S._lastAct || 0) < 25000) return;
+  const now = Date.now();
+  // periodic rebroadcast: a lost MQTT message self-heals within ~10s instead of stalling
+  if (now - (App.S._lastBcast || 0) > 9000) { broadcast(); return; }
+  if (now - (App.S._lastAct || 0) < 25000) return;
   const acts = legalActions(App.S, App.S.turn);
   if (acts.length) {
     const a = acts[Math.floor(Math.random() * acts.length)];
     log(App.S, `${pname(App.S.turn)} was AFK — auto-played.`);
-    App.S._lastAct = Date.now();
+    App.S._lastAct = now;
     play(App.S, App.S.turn, a);
     broadcast();
   }
-  App.deadline = Date.now();
 }, 2000);
 
 // ---------- entry points ----------
