@@ -1,0 +1,331 @@
+'use strict';
+// Pawnee Letters client. Static site, no backend: the host tab runs engine.js
+// authoritatively, everyone else renders broadcast states and forwards plays.
+// Transport: MQTT-over-WebSockets through public brokers (fallback chain).
+// shortcut: trust model is "party of friends" — game state is visible to any
+// tab that opens devtools; a malicious client could spoof MQTT. Upgrade path
+// if strangers abuse it: room key + server relay.
+
+const $ = s => document.querySelector(s);
+
+// ---------- identity ----------
+const LS = window.localStorage;
+const me = { id: LS.plid || (LS.plid = "id" + Math.random().toString(36).slice(2, 10)), name: LS.plname || "" };
+
+// ---------- shared UI helpers ----------
+function cardEl(card, faceUp, clickable) {
+  const d = document.createElement("div");
+  d.className = "card" + (faceUp ? "" : " back");
+  if (faceUp) {
+    d.innerHTML = `<div class="val">${card.v}</div><div class="nm">${card.name}</div><div class="tx">${card.text}</div>`;
+  } else {
+    d.innerHTML = `<div class="nm">🂠</div><div class="tx">face-down</div>`;
+  }
+  if (clickable) d.dataset.click = "1";
+  return d;
+}
+const NAME_BAD = /[<>&"]/g;
+function cleanName(n) { return String(n || "").replace(NAME_BAD, "").trim().slice(0, 22) || "Guest"; }
+
+// ---------- app state ----------
+const App = {
+  C: null, topic: null, room: null, isHost: false,
+  S: null,            // game state (real engine game on host, clone on others)
+  mySeat: null,
+  pick: null,         // {ci, target} staged picker
+  nudges: 12,         // join-request retries before giving up
+  lastPeek: "",
+  deadline: 0,
+};
+
+// ---------- transport ----------
+const BROKERS = [
+  ["broker.emqx.io", 8084, "/mqtt"],
+  ["broker.hivemq.com", 8884, "/mqtt"],
+  ["test.mosquitto.org", 9002, "/mqtt"],
+  ["test.mosquitto.org", 8081, "/mqtt"],
+];
+
+function connectBroker(i, onready) {
+  if (i >= BROKERS.length) { net("no broker reachable 😕"); return; }
+  const [host, port, path] = BROKERS[i];
+  net("connecting " + host + "…");
+  let c = mqtt.connect({
+    protocol: "wss", host, port, path,
+    clientId: "pl" + Math.random().toString(16).slice(2, 10),
+    keepalive: 30, connectTimeout: 6000,
+  });
+  let up = false;
+  c.on("connect", () => {
+    if (up) return; up = true;
+    net("online · " + host);
+    c.subscribe(App.topic, { qos: 0 });
+    onready();
+  });
+  c.on("message", (t, payload) => {
+    let m; try { m = JSON.parse(payload.toString()); } catch { return; }
+    if (!m || m.from === me.id) return; // ignore our own echoes
+    onNet(m);
+  });
+  c.on("error", () => { if (!up) { try { c.end(true); } catch {} connectBroker(i + 1, onready); } });
+  c.on("close", () => { if (up) { up = false; net("reconnecting…"); } });
+  App.C = c;
+}
+
+function net(t) { $("#net").textContent = t; }
+function pub(m) { if (App.C && App.C.connected) App.C.publish(App.topic, JSON.stringify({ ...m, from: me.id }), { qos: 0 }); }
+function broadcast() {
+  App.deadline = Date.now(); // any state change restarts the AFK clock
+  const s = serialize(App.S);
+  pub({ t: "st", host: me.id, s });
+  if (App.isHost) render(); // host's own UI updates via the same render path
+}
+function serialize(g) {
+  const { _rng, _lastAct, ...rest } = JSON.parse(JSON.stringify(g));
+  return rest;
+}
+
+// ---------- host logic ----------
+function hostSeat(m) {
+  const S = App.S;
+  if (S.players.some(p => p.id === m.from)) return; // already seated
+  if (S.phase !== "lobby" && S.phase !== "matchOver") return; // mid-match = spectate only
+  if (S.players.length >= 4) return;
+  let name = cleanName(m.name);
+  const used = new Set(S.players.map(p => p.name));
+  if (used.has(name)) {
+    const stem = (name.match(/^(.*)-[A-Z]$/) || [null, name])[1];
+    let k = 65;
+    while (k < 91 && used.has(stem + "-" + String.fromCharCode(k))) k++;
+    name = stem + "-" + String.fromCharCode(k < 91 ? k : 65 + Math.floor(Math.random() * 26)) + Math.floor(Math.random() * 99);
+  }
+  S.players.push({ seat: S.players.length, id: m.from, name, tokens: 0, hand: [], alive: true, protected: false });
+}
+
+function hostApplyAct(m) {
+  const g = App.S, seat = m.seat;
+  const p = g.players[seat];
+  if (!p || p.id !== m.from) return;
+  if (g.phase !== "playing" || g.turn !== seat) return;
+  const a = m.a || {};
+  const act = { ci: a.ci, target: a.target === undefined ? null : a.target };
+  if (a.name) act.name = a.name;
+  if (play(g, seat, act)) { g._lastAct = Date.now(); broadcast(); }
+}
+
+function hostApply(m) {
+  if (m.t === "hello" || m.t === "join") {
+    if (App.S.phase === "matchOver") { /* fall through: seat for rematch */ }
+    hostSeat(m);
+    broadcast();
+  } else if (m.t === "act") {
+    hostApplyAct(m);
+  }
+}
+
+// ---------- messaging entry ----------
+function onNet(m) {
+  if (App.isHost) { hostApply(m); return; }
+  if (m.t === "st" && m.s) {
+    App.S = m.s;
+    App.hostId = m.host;
+    App.mySeat = App.S.players.findIndex(p => p.id === me.id);
+    if (App.mySeat < 0) App.mySeat = null;
+    render();
+    // lobby seat still open and I'm just watching → nudge for a seat (capped)
+    if (App.mySeat === null && (App.S.phase === "lobby" || App.S.phase === "matchOver") && App.nudges-- > 0) {
+      setTimeout(() => pub({ t: "hello", name: cleanName(me.name) }), 3000 + Math.random() * 2000);
+    }
+  }
+}
+
+// ---------- rendering ----------
+function pname(i) { const p = App.S.players[i]; return p ? p.name : "?"; }
+
+function render() {
+  const S = App.S;
+  if (!S) return;
+  $("#lobby").hidden = true; $("#game").hidden = false;
+  const hostName = (S.players.find(p => p.id === (App.isHost ? me.id : App.hostId)) || {}).name || "?";
+  $("#roomtag").textContent = `Room ${App.room} · host: ${hostName}${App.mySeat === null ? " · spectating" : ""}`;
+  $("#deckc").textContent = `Round ${S.round} · deck: ${S.deck.length} cards`;
+
+  $("#players").innerHTML = "";
+  S.players.forEach(p => {
+    const d = document.createElement("div");
+    d.className = "pl" + (p.seat === App.mySeat ? " me" : "") + (p.alive ? "" : " dead") + (p.protected ? " shield" : "") + (S.phase === "playing" && S.turn === p.seat ? " acting" : "");
+    let hands;
+    if (p.seat === App.mySeat || S.phase === "roundOver" || S.phase === "matchOver") {
+      hands = p.hand.map(id => CARD_BY_ID[id]).map(c => cardEl(c, true));
+    } else {
+      hands = p.hand.map(() => cardEl(null, false));
+    }
+    d.innerHTML = `<b>${p.name}</b>${p.tokens ? "🍩".repeat(p.tokens) : ""}${p.protected ? " · shielded" : ""}${p.alive ? "" : " · out"}`;
+    hands.forEach(h => d.appendChild(h));
+    $("#players").appendChild(d);
+  });
+
+  // hand + picker
+  const handEl = $("#hand"), midEl = $("#mid");
+  handEl.innerHTML = ""; midEl.innerHTML = "";
+  if (S.phase === "lobby") {
+    const n = S.players.length;
+    midEl.innerHTML = `<p style="font-size:.85rem">Seats taken: ${n}/4. Players join by opening this page and entering the code — no login.</p>`;
+    if (App.isHost) {
+      const b = document.createElement("button");
+      b.textContent = `Start game (${n} player${n === 1 ? "" : "s"})`;
+      b.disabled = n < 2;
+      b.onclick = () => {
+        App.pick = null;
+        App.S = newGame({ players: S.players.map(p => ({ name: p.name, id: p.id })), starter: 0 });
+        broadcast();
+      };
+      midEl.appendChild(b);
+      if (n < 2) midEl.insertAdjacentHTML("beforeend", `<p style="font-size:.8rem;color:var(--dim)">needs at least 2 players</p>`);
+    }
+  }
+  const mine = App.mySeat !== null && S.phase === "playing" && S.turn === App.mySeat && !App.isHost ||
+               App.isHost && S.phase === "playing" && S.turn === 0;
+  if (S.phase === "playing") {
+    $("#whoseturn").textContent = `${pname(S.turn)} to play` + (App.isHost || App.mySeat === S.turn ? "" : " · auto-plays if they go AFK");
+  } else {
+    $("#whoseturn").textContent = S.phase === "lobby" ? "Lobby — waiting to start" : S.phase === "matchOver" ? "Match over" : "Round over";
+  }
+  if (mine) {
+    const p = S.players[App.isHost ? 0 : App.mySeat];
+    const seat = App.isHost ? 0 : App.mySeat;
+    p.hand.forEach((id, ci) => {
+      const el = cardEl(CARD_BY_ID[id], true, true);
+      if (App.pick && App.pick.ci === ci) el.classList.add("sel");
+      el.onclick = () => { App.pick = { ci }; render(); };
+      handEl.appendChild(el);
+    });
+    if (App.pick) renderPicker(midEl, S, seat);
+  }
+
+  $("#disc").innerHTML = S.discard.map(d => `<span class="chip">${pname(d.seat)}: ${CARD_BY_ID[d.id].name}</span>`).join("");
+  $("#log").textContent = S.log.slice(-12).join("\n");
+
+  // overlays
+  const ovl = $("#ovl"), box = $("#ovlbox");
+  ovl.hidden = true;
+  if (S.phase === "roundOver" || S.phase === "matchOver") {
+    ovl.hidden = false;
+    let h = `<h2>${S.phase === "matchOver" ? "🏆 " + (S.players[S.champ] || {}).name + " wins the night!" : "Round over — the reveal"}</h2>`;
+    h += S.players.map(p => `${p.name}: ${p.hand.map(id => CARD_BY_ID[id].name).join(" + ") || "empty hand"}`).join("<br>");
+    if (App.isHost && S.phase === "roundOver") h += `<p><button id="nextr">Start next round</button></p>`;
+    if (App.isHost && S.phase === "matchOver") h += `<p><button id="rematch">New match (back to lobby)</button></p>`;
+    if (!App.isHost) h += `<p style="color:var(--dim)">waiting for the host…</p>`;
+    box.innerHTML = h;
+    const b = $("#nextr"); if (b) b.onclick = () => { App.pick = null; if (nextRound(App.S)) broadcast(); };
+    const rb = $("#rematch"); if (rb) rb.onclick = () => {
+      App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby reopened."], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
+        players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
+      broadcast();
+    };
+  } else if (S.peek && S.peek.by === App.mySeat) {
+    const key = JSON.stringify(S.peek) + S.log.length;
+    if (key !== App.lastPeek) {
+      App.lastPeek = key;
+      ovl.hidden = false;
+      box.innerHTML = `<h2>👀 April Ludgate snoop</h2><p>You snooped on <b>${pname(S.peek.of)}</b>. Their hand:</p><div id="peekcard"></div><p><button onclick="this.closest('#ovl').hidden=true">Close</button></p>`;
+      const pc = $("#peekcard"); pc.appendChild(cardEl(CARD_BY_ID[S.peek.card], true));
+    }
+  }
+}
+
+function renderPicker(el, S, seat) {
+  const opts = optionsFor(S, seat).filter(o => o.ci === App.pick.ci);
+  if (!opts.length) { el.textContent = "No plays for that card."; return; }
+  const done = (target, name) => {
+    App.pick = null;
+    const a = { ci: target.ci, target: target.target === undefined ? null : target.target };
+    if (name) a.name = name;
+    if (App.isHost) hostApplyAct({ from: me.id, seat, a });
+    else pub({ t: "act", seat, a });
+    if (!App.isHost) { $("#mid").textContent = "sent to host…"; }
+  };
+  for (const o of opts) {
+    if (App.pick.target === undefined) {
+      for (const t of o.targets) {
+        const b = document.createElement("button");
+        b.className = "alt"; b.style.marginRight = "6px";
+        b.textContent = t === null ? "no target (fizzle)" : (t === seat ? "yourself" : pname(t));
+        b.onclick = () => { App.pick.target = t; render(); };
+        el.appendChild(b);
+      }
+    } else if (o.names) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `Name a card <b>${pname(App.pick.target)}</b> might be holding:<br>`;
+      for (const n of o.names) {
+        const b = document.createElement("button");
+        b.className = "alt"; b.style.cssText = "margin:4px 4px 0 0;padding:6px 8px;font-size:.75rem";
+        b.textContent = CARD_BY_ID[n].name;
+        b.onclick = () => done({ ci: App.pick.ci, target: App.pick.target }, n);
+        wrap.appendChild(b);
+      }
+      const skip = document.createElement("button");
+      skip.style.cssText = "margin:4px 0 0 4px"; skip.textContent = "🎲 Blind guess: random name";
+      skip.onclick = () => done({ ci: App.pick.ci, target: App.pick.target }, o.names[Math.floor(Math.random() * o.names.length)]);
+      wrap.appendChild(skip);
+      el.appendChild(wrap);
+    } else {
+      const b = document.createElement("button");
+      b.textContent = "Play it";
+      b.onclick = () => done({ ci: App.pick.ci, target: App.pick.target });
+      el.appendChild(b);
+    }
+  }
+}
+
+// host auto-play: keeps the table moving even if someone tabs away
+setInterval(() => {
+  if (!App.isHost || !App.S || App.S.phase !== "playing") return;
+  if (Date.now() - App.deadline < 25000) return;
+  const acts = legalActions(App.S, App.S.turn);
+  if (acts.length) {
+    const a = acts[Math.floor(Math.random() * acts.length)];
+    log(App.S, `${pname(App.S.turn)} was AFK — auto-played.`);
+    App.S._lastAct = Date.now();
+    play(App.S, App.S.turn, a);
+    broadcast();
+  }
+  App.deadline = Date.now();
+}, 2000);
+
+// ---------- entry points ----------
+function startHost(room) {
+  me.name = cleanName($("#name").value);
+  App.isHost = true; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
+  App.mySeat = 0;
+  App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby open — send friends the code " + room], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
+    players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
+  App.deadline = Date.now();
+  LS.plname = cleanName(me.name);
+  connectBroker(0, () => broadcast());
+  render();
+}
+
+function startClient(room) {
+  App.isHost = false; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
+  LS.plname = cleanName($name.value);
+  connectBroker(0, () => {
+    let n = 0;
+    const ask = () => {
+      if (App.S) return;
+      if (++n > 5) { net("no game found at that code — create one instead?"); return; }
+      pub({ t: "hello", name: cleanName($name.value) });
+    };
+    ask(); setInterval(ask, 5000); // nudge for state; keeps late joiners fresh
+  });
+  render();
+}
+
+// ---------- wire up ----------
+const $name = $("#name"), $room = $("#room");
+const hash = (location.hash.match(/room=([A-Za-z0-9]{2,8})/) || [])[1];
+if (hash) $room.value = hash.toUpperCase();
+$name.value = me.name || ("Guest-" + ["Ron", "Leslie", "Andy", "April", "Donna", "Tom", "Ben", "Chris", "Jerry", "Jean-Ralphio", "Ann", "Mark", "Bobby", "Tammy", "Shauna", "Joan"][Math.floor(Math.random() * 16)] + "-" + String.fromCharCode(65 + Math.floor(Math.random() * 26)));
+$("#create").onclick = () => { const r = $room.value.trim() || "PARK"; startHost(r.toUpperCase().replace(/[^A-Z0-9]/gi, "")); };
+$("#joinbtn").onclick = () => { if ($room.value.trim()) startClient($room.value.trim().toUpperCase()); };
+$("#syncbtn").onclick = () => { if (App.isHost) broadcast(); else pub({ t: "hello", name: cleanName($name.value) }); };

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pawnee Letters — a Parks &amp; Rec Love Letter game</title>
+<style>
+:root{--bg:#14231a;--panel:#1d3327;--cream:#f2e8d5;--red:#c0392b;--gold:#d9a441;--dim:#7fa28b;--txt:#e8f0e9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:12px;max-width:860px;margin-inline:auto}
+h1{font-size:1.5rem;margin:.2rem 0;color:var(--gold)}
+h2{font-size:1.05rem;margin:.6rem 0 .3rem}
+button{background:var(--red);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:15px;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+button.alt{background:var(--panel);border:1px solid var(--dim)}
+input{background:var(--panel);border:1px solid var(--dim);color:var(--txt);border-radius:8px;padding:10px;font-size:15px;width:100%}
+label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
+#bar{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--panel);padding:8px 10px;border-radius:10px;flex-wrap:wrap}
+#bar span{font-size:.85rem;color:var(--dim)}
+#players{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pl{background:var(--panel);border-radius:10px;padding:8px 10px;min-width:130px;font-size:.85rem}
+.pl.me{outline:2px solid var(--gold)}
+.pl.dead{opacity:.45;text-decoration:line-through}
+.pl.shield{outline:2px solid #4a90d9}
+.pl.acting{outline:2px solid var(--red)}
+.pl b{display:block;font-size:.9rem}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.chip{background:var(--panel);border-radius:6px;padding:3px 8px;font-size:.78rem;color:var(--dim)}
+#hand{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.card{background:var(--cream);color:#241c12;border-radius:10px;padding:10px;width:150px;font-size:.82rem;position:relative;cursor:pointer;box-shadow:0 2px 6px #0006}
+.card.back{background:#5b3a29;color:var(--cream)}
+.card.sel{outline:3px solid var(--gold)}
+.card .val{position:absolute;top:6px;right:8px;font-weight:700;color:var(--red)}
+.card .nm{font-weight:700;font-size:.9rem;margin-bottom:4px}
+.card .tx{font-size:.72rem;color:#5a4a33}
+#mid{margin-top:10px}
+#log{background:var(--panel);border-radius:10px;padding:10px;font-size:.8rem;line-height:1.5;white-space:pre-wrap;min-height:90px;margin-top:10px;font-family:inherit}
+#ovl{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px}
+#ovl .box{background:var(--panel);border-radius:14px;padding:18px;max-width:480px;max-height:85vh;overflow:auto}
+[hidden]{display:none}
+.note{font-size:.75rem;color:var(--dim);margin-top:14px}
+@media(max-width:520px){.card{width:calc(50% - 8px)}}
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h1>🍩 Pawnee Letters</h1>
+  <p>Parks &amp; Rec Love Letter. Draw a card, play a card, sweeten the deal. First to 3 Treats wins the night.</p>
+  <label>Your name <input id="name" maxlength="22" placeholder="Guest-Ron-A"></label>
+  <label>Room code <input id="room" maxlength="8" placeholder="e.g. PARK — used for create and join"></label>
+  <button id="create">Create game (you host)</button>
+  <button id="joinbtn" class="alt">Join game</button>
+  <p style="font-size:.85rem">Create a table (host tab runs the rules — keep it open), then send friends the code. They open the page, type the code, hit Join. No login. 2–4 players per table.</p>
+</div>
+
+<div id="game" hidden>
+  <div id="bar"><span id="roomtag"></span><span id="deckc"></span><span id="net"></span><button id="syncbtn" class="alt">Sync</button></div>
+  <h2 id="whoseturn"></h2>
+  <div id="players"></div>
+  <div id="hand"></div>
+  <div id="mid"></div>
+  <h2>Discard pile (public)</h2>
+  <div class="chips" id="disc"></div>
+  <pre id="log"></pre>
+  <div id="ovl" hidden><div class="box" id="ovlbox"></div></div>
+</div>
+
+<p class="note">Fan project. Unofficial, non-commercial homage to Love Letter (Love Letter is © Alderac/Z-Man). No login, no data collected; your name lives only in this browser tab.</p>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
