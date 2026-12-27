@@ -154,12 +154,8 @@ function render() {
   S.players.forEach(p => {
     const d = document.createElement("div");
     d.className = "pl" + (p.seat === App.mySeat ? " me" : "") + (p.alive ? "" : " dead") + (p.protected ? " shield" : "") + (S.phase === "playing" && S.turn === p.seat ? " acting" : "");
-    let hands;
-    if (p.seat === App.mySeat || S.phase === "roundOver" || S.phase === "matchOver") {
-      hands = p.hand.map(id => CARD_BY_ID[id]).map(c => cardEl(c, true));
-    } else {
-      hands = p.hand.map(() => cardEl(null, false));
-    }
+    // card backs only — this strip shows who's alive and how many they hold; your own hand renders once, in #hand below
+    const hands = p.hand.map(() => cardEl(null, false));
     d.innerHTML = `<b>${p.name}</b>${p.tokens ? "🍩".repeat(p.tokens) : ""}${p.protected ? " · shielded" : ""}${p.alive ? "" : " · out"}`;
     hands.forEach(h => d.appendChild(h));
     $("#players").appendChild(d);
@@ -192,16 +188,18 @@ function render() {
   } else {
     $("#whoseturn").textContent = S.phase === "lobby" ? "Lobby — waiting to start" : S.phase === "matchOver" ? "Match over" : "Round over";
   }
-  if (mine) {
-    const p = S.players[App.isHost ? 0 : App.mySeat];
-    const seat = App.isHost ? 0 : App.mySeat;
-    p.hand.forEach((id, ci) => {
+  const mySeatNow = App.isHost ? 0 : App.mySeat;
+  const meP = (mySeatNow === null || mySeatNow === undefined) ? null : S.players[mySeatNow];
+  if (meP && S.phase !== "lobby") {
+    if (App.mySeat !== null) handEl.innerHTML = `<p style="font-size:.8rem;color:var(--dim)">Your cards — tap one on your turn</p>`;
+    meP.hand.forEach((id, ci) => {
       const el = cardEl(CARD_BY_ID[id], true, true);
+      if (!mine) el.style.opacity = ".55";
       if (App.pick && App.pick.ci === ci) el.classList.add("sel");
-      el.onclick = () => { App.pick = { ci }; render(); };
+      if (mine) el.onclick = () => { App.pick = { ci }; render(); };
       handEl.appendChild(el);
     });
-    if (App.pick) renderPicker(midEl, S, seat);
+    if (mine && App.pick) renderPicker(midEl, S, mySeatNow);
   }
 
   $("#disc").innerHTML = S.discard.map(d => `<span class="chip">${pname(d.seat)}: ${CARD_BY_ID[d.id].name}</span>`).join("");
