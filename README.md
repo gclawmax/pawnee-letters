@@ -14,7 +14,7 @@ A Parks & Rec–themed [Love Letter](https://en.wikipedia.org/wiki/Love_Letter_(
 
 ## Reskinning (the format is the point)
 
-There's a no-code route: **`maker.html`** (linked from the landing page) — the Set Generator. Upload a card-back photo, name your cards, set copies/values, pick a rule per card, save to the device or export a `.plset.json` to share. Multiplayer tables automatically play with the **host's** deck (it travels with the game state), so a table never needs everyone to load the same file. Or do it by hand:
+There's a no-code route: **`maker.html`** (linked from the landing page) — the Set Generator. Upload a card-back photo, name your cards, set copies/values, pick a rule per card, save to the device or export a `.plset.json` to share. Per-card face pictures are optional (the "Per-card images" checkbox): they stay on each device — a friend who loads your shared `.plset.json` sees the art too. Multiplayer tables automatically play with the **host's** deck (it travels with the game state), so a table never needs everyone to load the same file. Or do it by hand:
 
 The Love Letter *format* lives in `engine.js` and is theme-free: rules key off a card's `kind` — the full set is `plain, guess, peek, compare, shield, force, force2, combo, swap, boom` — never off names. A `combo` card + a `plain` card auto-pair as your duo (hold both → instant round win). To build your own deck:
 

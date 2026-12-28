@@ -19,6 +19,8 @@ try {
     if (mySet.back) document.documentElement.style.setProperty("--backimg", `url("${mySet.back}")`);
   }
 } catch { /* bad plSet JSON: play with default deck */ }
+// Face art lives only on the device that made it (too big for the public broker).
+const LOCAL_IMG = new Map(getDeck().filter(c => c.img).map(c => [c.id, c.img]));
 
 // ---------- shared UI helpers ----------
 function cardEl(card, faceUp, clickable) {
@@ -26,6 +28,7 @@ function cardEl(card, faceUp, clickable) {
   d.className = "card" + (faceUp ? "" : " back");
   if (faceUp) {
     d.innerHTML = `<div class="val">${card.v}</div><div class="nm">${card.name}</div><div class="tx">${card.text}</div>`;
+    if (card.img) { d.style.backgroundImage = `url("${card.img}")`; d.classList.add("art"); }
   } else {
     d.innerHTML = `<div class="nm">🂠</div><div class="tx">face-down</div>`;
   }
@@ -85,7 +88,7 @@ function pub(m) { if (App.C && App.C.connected) App.C.publish(App.topic, JSON.st
 function broadcast() {
   if (App.S) App.S._lastBcast = Date.now();
   const s = serialize(App.S);
-  pub({ t: "st", host: me.id, s, cards: getDeck() }); // clients run the host's deck — card ids must match
+  pub({ t: "st", host: me.id, s, cards: getDeck().map(({ img, ...r }) => r) }); // clients run the host's deck — ids must match; art never goes on the wire
   if (App.isHost) render(); // host's own UI updates via the same render path
 }
 function serialize(g) {
@@ -135,7 +138,7 @@ function hostApply(m) {
 function onNet(m) {
   if (App.isHost) { hostApply(m); return; }
   if (m.t === "st" && m.s) {
-    if (m.cards) useDeck(m.cards);
+    if (m.cards) useDeck(m.cards.map(c => { const im = LOCAL_IMG.get(c.id); return im ? { ...c, img: im } : c; })); // re-attach my local face art by id
     App.S = m.s;
     App.hostId = m.host;
     App.mySeat = App.S.players.findIndex(p => p.id === me.id);

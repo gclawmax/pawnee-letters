@@ -37,6 +37,7 @@ a{color:var(--gold)}
 </div>
 
 <h2>Deck</h2>
+<label style="display:block;margin:12px 0"><input type="checkbox" id="perimg"> Per-card images — give each card its own face picture (stored on this device; share the .json to give friends the art)</label>
 <div class="row head"><span>Name</span><span>Value</span><span>Copies</span><span>Rule</span><span>Card text</span><span></span></div>
 <div id="rows"></div>
 <div class="bar">
@@ -52,7 +53,7 @@ a{color:var(--gold)}
 </div>
 <p><a href="index.html">← Back to the game</a> (after saving, games use your set)</p>
 
-<script src="engine.js?v=7"></script>
+<script src="engine.js?v=8"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -92,7 +93,8 @@ function renderRows() {
         KINDS.map(k => `<option value="${k[0]}"${c.kind === k[0] ? " selected" : ""}>${k[1]}</option>`).join("") +
       `</select>` +
       `<input class="txt" data-i="${i}" data-k="text" value="${esc(c.text || "")}" maxlength="90">` +
-      `<button class="alt" data-del="${i}">✕</button>`;
+      `<button class="alt" data-del="${i}">✕</button>` +
+      ($("#perimg").checked ? `<div style="grid-column:1/-1">${c.img ? "✔ has picture — pick a file to replace · " : ""}<input type="file" accept="image/*" data-img="${i}"></div>` : "");
     $("#rows").appendChild(d);
   });
   $("#rows").querySelectorAll("[data-i]").forEach(el => {
@@ -105,6 +107,12 @@ function renderRows() {
   });
   $("#rows").querySelectorAll("[data-del]").forEach(b => {
     b.onclick = () => { set.cards.splice(+b.dataset.del, 1); renderRows(); };
+  });
+  $("#rows").querySelectorAll("[data-img]").forEach(el => {
+    el.onchange = e => {
+      const f = e.target.files[0];
+      if (f) shrinkImg(f, u => { set.cards[+el.dataset.img].img = u; renderRows(); });
+    };
   });
   count();
 }
@@ -122,9 +130,7 @@ function renderBack() {
 }
 $("#backclear").onclick = () => { set.back = null; renderBack(); };
 // shrink photo to ≤512px jpeg so localStorage doesn't blow up
-$("#backfile").onchange = e => {
-  const f = e.target.files[0];
-  if (!f) return;
+function shrinkImg(f, cb) {
   const url = URL.createObjectURL(f);
   const img = new Image();
   img.onload = () => {
@@ -132,13 +138,13 @@ $("#backfile").onchange = e => {
     const cv = document.createElement("canvas");
     cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
     cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-    set.back = cv.toDataURL("image/jpeg", 0.85);
-    renderBack();
+    cb(cv.toDataURL("image/jpeg", 0.85));
     URL.revokeObjectURL(url);
   };
   img.onerror = () => { $("#msg").textContent = "Couldn't read that image."; URL.revokeObjectURL(url); };
   img.src = url;
-};
+}
+$("#backfile").onchange = e => { const f = e.target.files[0]; if (f) shrinkImg(f, u => { set.back = u; renderBack(); }); };
 function validate() {
   if (!set.cards.length) return "Deck is empty.";
   const total = set.cards.reduce((a, c) => a + (+c.c || 0), 0);
@@ -151,7 +157,9 @@ function validate() {
   return null;
 }
 function serializeForSave() {
-  return JSON.stringify({ name: set.name, back: set.back, cards: set.cards });
+  const on = $("#perimg").checked;
+  // unchecked = strip any stale per-card art; checked = keep it (json/share may need it later)
+  return JSON.stringify({ name: set.name, back: set.back, cards: set.cards.map(c => on ? c : (({ img, ...r }) => r)(c)) });
 }
 function save(play) {
   const err = validate();
@@ -178,6 +186,7 @@ $("#loadf").onchange = e => {
       const j = JSON.parse(t);
       if (!j || !Array.isArray(j.cards) || !j.cards.length) throw 0;
       set = { name: j.name || "Loaded set", back: j.back || null, cards: j.cards.map(c => ({ ...c, id: c.id || uid() })) };
+      $("#perimg").checked = j.cards.some(c => c.img);
       renderRows(); renderBack();
       $("#msg").textContent = "";
     } catch { $("#msg").textContent = "That's not a valid .plset.json file."; }
@@ -189,6 +198,8 @@ $("#defaults").onclick = () => {
   set = { name: "Pawnee Letters", back: null, cards: seedFrom(DEFAULT_CARDS) };
   renderRows(); renderBack();
 };
+$("#perimg").checked = set.cards.some(c => c.img);
+$("#perimg").onchange = renderRows;
 renderRows(); renderBack();
 </script>
 </body>
