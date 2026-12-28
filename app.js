@@ -21,6 +21,21 @@ try {
 } catch { /* bad plSet JSON: play with default deck */ }
 // Face art lives only on the device that made it (too big for the public broker).
 const LOCAL_IMG = new Map(getDeck().filter(c => c.img).map(c => [c.id, c.img]));
+const AUTO_DECK = getDeck(); // whatever booted: your saved Maker set, else Pawnee default
+// ---- Favourite community sets: sets/sets.json lists {name, file}. Host's lobby pick = table's deck.
+const FAVS = [];
+fetch("sets/sets.json").then(r => r.ok ? r.json() : []).then(list => {
+  list.forEach(f => FAVS.push(f));
+  const sel = $("#setsel");
+  list.forEach(f => { const o = document.createElement("option"); o.value = f.file; o.textContent = "⭐ " + f.name; sel.appendChild(o); });
+}).catch(() => {}); // file:// or offline: dropdown stays default-only
+function pickSetThen(start) {
+  const f = $("#setsel") && $("#setsel").value;
+  if (!f) { useDeck(AUTO_DECK); start(); return; }
+  fetch("sets/" + f).then(r => { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+    .then(j => { useDeck(j.cards); start(); })
+    .catch(() => net("Couldn't load \"" + f + "\" — start with the default set instead."));
+}
 
 // ---------- shared UI helpers ----------
 function cardEl(card, faceUp, clickable) {
@@ -405,9 +420,9 @@ const rollCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ
 if (!hash) $room.value = rollCode();
 $("#rollbtn").onclick = () => { $room.value = rollCode(); };
 $name.value = me.name || ("Guest-" + ["Ron", "Leslie", "Andy", "April", "Donna", "Tom", "Ben", "Chris", "Jerry", "Jean-Ralphio", "Ann", "Mark", "Bobby", "Tammy", "Shauna", "Joan"][Math.floor(Math.random() * 16)] + "-" + String.fromCharCode(65 + Math.floor(Math.random() * 26)));
-$("#create").onclick = () => { const r = $room.value.trim() || "PARK"; startHost(r.toUpperCase().replace(/[^A-Z0-9]/gi, "")); };
+$("#create").onclick = () => { const r = $room.value.trim() || "PARK"; pickSetThen(() => startHost(r.toUpperCase().replace(/[^A-Z0-9]/gi, ""))); };
 $("#joinbtn").onclick = () => { if ($room.value.trim()) startClient($room.value.trim().toUpperCase()); };
-$("#practice").onclick = startPractice;
+$("#practice").onclick = () => pickSetThen(startPractice);
 $("#syncbtn").onclick = () => { if (App.isHost) broadcast(); else pub({ t: "hello", name: cleanName($name.value) }); };
 $("#sheetbtn").onclick = () => {
   const ovl = $("#ovl"), box = $("#ovlbox");

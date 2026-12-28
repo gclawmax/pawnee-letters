@@ -1,0 +1,54 @@
+{
+ "name": "Kaboom Chaos",
+ "back": null,
+ "cards": [
+  {
+   "id": "spark",
+   "name": "Spark",
+   "v": 1,
+   "c": 5,
+   "kind": "guess",
+   "text": "name a card; wrong = you're out"
+  },
+  {
+   "id": "visor",
+   "name": "Visor",
+   "v": 3,
+   "kind": "compare",
+   "c": 2,
+   "text": "higher card wins the duel"
+  },
+  {
+   "id": "ward",
+   "name": "Ward",
+   "v": 4,
+   "c": 2,
+   "kind": "shield",
+   "text": "blocks the next attack on you"
+  },
+  {
+   "id": "duo1",
+   "name": "Duo One",
+   "v": 6,
+   "c": 2,
+   "kind": "combo",
+   "text": "play with its partner in hand = instant treat"
+  },
+  {
+   "id": "duo2",
+   "name": "Duo Two",
+   "v": 6,
+   "c": 2,
+   "kind": "plain",
+   "text": "play with its partner in hand = instant treat"
+  },
+  {
+   "id": "kaboom",
+   "name": "Kaboom",
+   "v": 9,
+   "c": 2,
+   "kind": "boom",
+   "text": "you're out \u2014 take your cards with you"
+  }
+ ]
+}

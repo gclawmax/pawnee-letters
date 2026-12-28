@@ -124,4 +124,28 @@ if (r2.duoWins === 0) throw new Error("custom duo pair never fired — auto-pair
   if (!wasPeek && g.peek && g.peek.by === 0) throw new Error("stale snoop survived the next play");
   console.log("OK [snoop]: reveal survives its play, replaced by the next one");
 }
+// ---- favourite pool: every hosted set must smoke-test clean on both player counts
+{
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(__dirname, "..", "sets");
+  const files = fs.readdirSync(dir).filter(f => f.endsWith(".plset.json"));
+  if (files.length < 1) throw new Error("favourite pool is empty");
+  for (const f of files) {
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    useDeck(j.cards);
+    for (const n of [2, 3, 4]) {
+      const rng = mulberry32(5150 + n);
+      const g = newGame({ players: Array.from({ length: n }, (_, i) => ({ name: "B" + i })), rng });
+      let steps = 0;
+      while (g.phase !== "matchOver") {
+        if (++steps > 500) throw new Error(`favourite ${f}: match did not terminate`);
+        if (g.phase === "roundOver") { if (!nextRound(g)) throw new Error(`favourite ${f}: nextRound refused`); continue; }
+        const acts = legalActions(g, g.turn);
+        if (!acts.length) throw new Error(`favourite ${f}: no legal actions seat ${g.turn}`);
+        play(g, g.turn, acts[Math.floor(rng() * acts.length)]);
+      }
+    }
+    console.log(`OK [favourite]: ${j.name} plays clean at 2/3/4 players`);
+  }
+}
 console.log("ALL GOOD");

@@ -37,3 +37,6 @@ Adding a genuinely new `kind` needs a handler in `engine.js` (play + legalAction
 - AFK players auto-play after 25s so tables keep moving — but that timer runs in the **host tab**, and browsers throttle timers in backgrounded tabs. For smooth play, the host should keep the game tab in the foreground (or be ready to tap now and then).
 
 Fan project, non-commercial. Love Letter is © Alderac Entertainment Group / Z-Man Games; Parks & Rec is © NBC. Made for fun.
+
+## Favourite sets
+`sets/sets.json` lists community decks (same .plset.json format the Set Generator exports). They appear in the lobby's 'Table set' dropdown; the host's pick is the table's deck and guests sync to it automatically. Made a great set? Send your .plset.json to Matt — it lands in `sets/` + `sets.json` and everyone gets it. New sets are smoke-tested at 2/3/4 players by `tests/engine.test.cjs`.

@@ -1,0 +1,54 @@
+{
+ "name": "Snoopathon",
+ "back": null,
+ "cards": [
+  {
+   "id": "sandy",
+   "name": "Snooper Andy",
+   "v": 2,
+   "c": 4,
+   "kind": "peek",
+   "text": "look at a player's hand"
+  },
+  {
+   "id": "spynet",
+   "name": "Spynet",
+   "v": 4,
+   "c": 4,
+   "kind": "peek",
+   "text": "look at a player's hand"
+  },
+  {
+   "id": "callit",
+   "name": "Call It",
+   "v": 1,
+   "c": 4,
+   "kind": "guess",
+   "text": "name a card; wrong = you're out"
+  },
+  {
+   "id": "showdown",
+   "name": "Showdown",
+   "v": 5,
+   "c": 3,
+   "kind": "compare",
+   "text": "higher card wins the duel"
+  },
+  {
+   "id": "badge",
+   "name": "Snooper's Badge",
+   "v": 6,
+   "c": 2,
+   "kind": "combo",
+   "text": "play with its partner in hand = instant treat"
+  },
+  {
+   "id": "case",
+   "name": "Badge Case",
+   "v": 6,
+   "c": 2,
+   "kind": "plain",
+   "text": "play with its partner in hand = instant treat"
+  }
+ ]
+}
