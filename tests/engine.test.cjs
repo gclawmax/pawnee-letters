@@ -80,4 +80,25 @@ useDeck([
 const r2 = runGames(1000, "custom");
 if (r2.duoViolations > 0) throw new Error("duo rule broken on custom deck");
 if (r2.duoWins === 0) throw new Error("custom duo pair never fired — auto-pairing suspect");
+
+// ---- kicked/benched player: never holds cards, never gets a turn, match still completes ----
+{
+  const rng = mulberry32(4242);
+  let g = newGame({ players: [{ name: "A" }, { name: "B" }, { name: "C" }], rng });
+  const benched = g.players[2];
+  benched.kicked = true; benched.alive = false; benched.hand = [];
+  let steps = 0;
+  while (g.phase !== "matchOver") {
+    if (++steps > 500) throw new Error("kicked table: match did not terminate");
+    if (g.phase === "roundOver") { if (!nextRound(g)) throw new Error("kicked table: nextRound refused"); continue; }
+    if (benched.hand.length) throw new Error("kicked table: benched player holds cards");
+    if (g.turn === 2) throw new Error("kicked table: benched player got the turn");
+    const legal = legalActions(g, g.turn);
+    if (!legal.length) throw new Error(`kicked table: no legal actions for seat ${g.turn}`);
+    play(g, g.turn, legal[Math.floor(rng() * legal.length)]);
+  }
+  const champ = g.players[g.champ];
+  if (!champ || champ.tokens < 3 || champ.name === "C") throw new Error("kicked table: bad champion");
+  console.log("OK [kicked bench]: benched player skipped all match, ran to completion");
+}
 console.log("ALL GOOD");

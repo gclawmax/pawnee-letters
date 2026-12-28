@@ -4,8 +4,8 @@ A Parks & Rec–themed [Love Letter](https://en.wikipedia.org/wiki/Love_Letter_(
 
 ## Play
 
-1. Open the game, type a room code, **Create game** (you're the host).
-2. Friends open the same page, type your code, **Join** — anonymous guest names auto-generated (`Guest-Ron-A` style), no login. 2–4 players.
+1. Open the game, type a room code or hit **🎲 Roll a random code** (6 characters, auto-filled), **Create game** (you're the host). Tick **Lock this room** for a private table.
+2. Friends open the same page, type your code, **Join game** — anonymous guest names auto-generated (`Guest-Ron-A` style), no login. 2–4 players. On a **locked** room, joiners wait in the lobby as spectators until the host taps **Invite seat**. Anyone can be **Kicked** mid-match by the host (they become a spectator immediately and can't rejoin for the night). Only works with 3+ players seated, so you can't gut a 2-player game.
 3. Host hits **Start**. Everyone gets 1 face-down card; on your turn you auto-draw to 2, then play one. Effects fire on play.
 4. Round ends when the deck runs dry or everyone else is out; highest remaining card wins the round (ties → discard-pile sum). First to **3 Treats** wins the night.
 5. Alone? **Solo practice** on the landing page: you vs 2 table bots, no broker needed after load — good for learning the cards on a phone.
@@ -34,6 +34,6 @@ Adding a genuinely new `kind` needs a handler in `engine.js` (play + legalAction
 
 - **Host-dependent**: if the host tab closes, the table stops. Anyone can start a new room.
 - **Trusted table**: game state is sent to the room topic; a player willing to open devtools could see hidden hands, and a malicious client could spoof MQTT on the public broker. Fine for friends; don't wager on it.
-- AFK players auto-play after 25s so tables keep moving.
+- AFK players auto-play after 25s so tables keep moving — but that timer runs in the **host tab**, and browsers throttle timers in backgrounded tabs. For smooth play, the host should keep the game tab in the foreground (or be ready to tap now and then).
 
 Fan project, non-commercial. Love Letter is © Alderac Entertainment Group / Z-Man Games; Parks & Rec is © NBC. Made for fun.

@@ -97,12 +97,9 @@ function serialize(g) {
 }
 
 // ---------- host logic ----------
-function hostSeat(m) {
+function addSeat(id, rawName, waitNextRound) {
   const S = App.S;
-  if (S.players.some(p => p.id === m.from)) return; // already seated
-  if (S.phase !== "lobby" && S.phase !== "matchOver") return; // mid-match = spectate only
-  if (S.players.length >= 4) return;
-  let name = cleanName(m.name);
+  let name = cleanName(rawName);
   const used = new Set(S.players.map(p => p.name));
   if (used.has(name)) {
     const stem = (name.match(/^(.*)-[A-Z]$/) || [null, name])[1];
@@ -110,7 +107,33 @@ function hostSeat(m) {
     while (k < 91 && used.has(stem + "-" + String.fromCharCode(k))) k++;
     name = stem + "-" + String.fromCharCode(k < 91 ? k : 65 + Math.floor(Math.random() * 26)) + Math.floor(Math.random() * 99);
   }
-  S.players.push({ seat: S.players.length, id: m.from, name, tokens: 0, hand: [], alive: true, protected: false });
+  S.players.push({ seat: S.players.length, id, name, tokens: 0, hand: [], alive: !waitNextRound, protected: false });
+}
+// returns true if the hello changed anything (pending list / seat) → worth a broadcast
+function hostSeat(m, direct) {
+  const S = App.S;
+  if (S.players.some(p => p.id === m.from)) return false; // already seated — or kicked: the seat memory blocks rejoining
+  if (S.locked && !direct) {
+    if (S.phase !== "lobby") return false; // locked rooms only queue joiners in the lobby
+    if (S.denied.includes(m.from) || S.pending.some(p => p.id === m.from)) return false;
+    if (S.pending.length >= 6) return false;
+    S.pending.push({ id: m.from, name: cleanName(m.name) });
+    return true;
+  }
+  if (!direct && S.phase !== "lobby" && S.phase !== "matchOver") return false; // mid-match hello (unlocked) = spectate only
+  if (S.players.filter(p => !p.kicked).length >= 4) return false;
+  // mid-match invites wait for the next round (an empty hand mid-round would stall the table)
+  addSeat(m.from, m.name, direct && S.phase === "playing");
+  return true;
+}
+function kickSeat(i) {
+  const S = App.S, p = S.players[i];
+  if (!p || p.kicked) return;
+  if (S.players.filter(q => !q.kicked && q.seat !== i).length < 2) { net("kicking would leave fewer than 2 players"); return; }
+  p.kicked = true; p.alive = false; p.hand = [];
+  log(S, `${p.name} was kicked from the table.`);
+  if (S.phase === "playing" && S.turn === i) advance(S);
+  broadcast();
 }
 
 function hostApplyAct(m) {
@@ -126,9 +149,7 @@ function hostApplyAct(m) {
 
 function hostApply(m) {
   if (m.t === "hello" || m.t === "join") {
-    if (App.S.phase === "matchOver") { /* fall through: seat for rematch */ }
-    hostSeat(m);
-    broadcast();
+    if (hostSeat(m)) broadcast(); // only speak when the table actually changed
   } else if (m.t === "act") {
     hostApplyAct(m);
   }
@@ -142,7 +163,7 @@ function onNet(m) {
     App.S = m.s;
     App.hostId = m.host;
     App.mySeat = App.S.players.findIndex(p => p.id === me.id);
-    if (App.mySeat < 0) App.mySeat = null;
+    if (App.mySeat < 0 || App.S.players[App.mySeat].kicked) App.mySeat = null; // kicked = watch, don't wait on your turn
     render();
     // lobby seat still open and I'm just watching → nudge for a seat (capped)
     if (App.mySeat === null && (App.S.phase === "lobby" || App.S.phase === "matchOver") && App.nudges-- > 0) {
@@ -159,7 +180,7 @@ function render() {
   if (!S) return;
   $("#lobby").hidden = true; $("#game").hidden = false;
   const hostName = (S.players.find(p => p.id === (App.isHost ? me.id : App.hostId)) || {}).name || "?";
-  $("#roomtag").textContent = `Room ${App.room} · host: ${hostName}${App.mySeat === null ? " · spectating" : ""}`;
+  $("#roomtag").textContent = `Room ${App.room}${S.locked ? " 🔒" : ""} · host: ${hostName}${App.mySeat === null ? (S.locked ? " · spectating — the host invites seats" : " · spectating") : ""}`;
   $("#deckc").textContent = `Round ${S.round} · deck: ${S.deck.length} cards`;
 
   $("#players").innerHTML = "";
@@ -168,8 +189,14 @@ function render() {
     d.className = "pl" + (p.seat === App.mySeat ? " me" : "") + (p.alive ? "" : " dead") + (p.protected ? " shield" : "") + (S.phase === "playing" && S.turn === p.seat ? " acting" : "");
     // card backs only — this strip shows who's alive and how many they hold; your own hand renders once, in #hand below
     const hands = p.hand.map(() => cardEl(null, false));
-    d.innerHTML = `<b>${p.name}</b>${p.tokens ? "🍩".repeat(p.tokens) : ""}${p.protected ? " · shielded" : ""}${p.alive ? "" : " · out"}`;
+    d.innerHTML = `<b>${p.name}</b>${p.tokens ? "🍩".repeat(p.tokens) : ""}${p.protected ? " · shielded" : ""}${p.alive ? "" : (p.kicked ? " · kicked" : " · out")}`;
     hands.forEach(h => d.appendChild(h));
+    if (App.isHost && !p.kicked && p.id !== me.id && S.players.filter(q => !q.kicked).length > 2) {
+      const kb = document.createElement("button");
+      kb.className = "alt"; kb.textContent = "kick"; kb.style.cssText = "font-size:.7rem;padding:2px 8px;margin-top:5px;display:block";
+      kb.onclick = () => kickSeat(p.seat);
+      d.appendChild(kb);
+    }
     $("#players").appendChild(d);
   });
 
@@ -191,6 +218,24 @@ function render() {
       };
       midEl.appendChild(b);
       if (n < 2) midEl.insertAdjacentHTML("beforeend", `<p style="font-size:.8rem;color:var(--dim)">needs at least 2 players</p>`);
+      if (S.locked) {
+        midEl.insertAdjacentHTML("beforeend", `<p style="font-size:.8rem;color:var(--dim)">🔒 Locked lobby — nobody plays until you invite them.</p>`);
+        (S.pending || []).forEach(pd => {
+          const row = document.createElement("p");
+          row.style.cssText = "font-size:.85rem;margin:.3rem 0";
+          const who = document.createElement("b"); // textContent: names arrive over an open broker
+          who.textContent = pd.name + " wants to join ";
+          row.appendChild(who);
+          const inv = document.createElement("button"); inv.textContent = "Invite seat"; inv.style.marginRight = "6px";
+          inv.onclick = () => { S.pending = S.pending.filter(x => x.id !== pd.id); hostSeat({ from: pd.id, name: pd.name }, true); broadcast(); };
+          const blk = document.createElement("button"); blk.className = "alt"; blk.textContent = "Block";
+          blk.onclick = () => { S.pending = S.pending.filter(x => x.id !== pd.id); if (!S.denied.includes(pd.id)) S.denied.push(pd.id); broadcast(); };
+          row.appendChild(inv); row.appendChild(blk);
+          midEl.appendChild(row);
+        });
+      }
+    } else if (S.locked) {
+      midEl.insertAdjacentHTML("beforeend", `<p style="font-size:.8rem;color:var(--dim)">🔒 Locked table — you can watch, and the host can invite you to play.</p>`);
     }
   }
   const mine = App.mySeat !== null && S.phase === "playing" && S.turn === App.mySeat && !App.isHost ||
@@ -231,6 +276,7 @@ function render() {
     const b = $("#nextr"); if (b) b.onclick = () => { App.pick = null; if (nextRound(App.S)) { App.S._lastAct = Date.now(); broadcast(); } };
     const rb = $("#rematch"); if (rb) rb.onclick = () => {
       App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby reopened."], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
+        locked: S.locked, pending: [], denied: S.denied || [],
         players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
       broadcast();
     };
@@ -313,6 +359,7 @@ function startHost(room) {
   App.isHost = true; App.bots = []; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
   App.mySeat = 0;
   App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby open — send friends the code " + room], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
+    locked: !!$("#lockopt").checked, pending: [], denied: [],
     players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
   App.deadline = Date.now();
   LS.plname = cleanName(me.name);
@@ -352,6 +399,10 @@ function startClient(room) {
 const $name = $("#name"), $room = $("#room");
 const hash = (location.hash.match(/room=([A-Za-z0-9]{2,8})/) || [])[1];
 if (hash) $room.value = hash.toUpperCase();
+// random codes keep casual tables off the "guess the topic" path; no I/O/0/1 to keep phone typing sane
+const rollCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+if (!hash) $room.value = rollCode();
+$("#rollbtn").onclick = () => { $room.value = rollCode(); };
 $name.value = me.name || ("Guest-" + ["Ron", "Leslie", "Andy", "April", "Donna", "Tom", "Ben", "Chris", "Jerry", "Jean-Ralphio", "Ann", "Mark", "Bobby", "Tammy", "Shauna", "Joan"][Math.floor(Math.random() * 16)] + "-" + String.fromCharCode(65 + Math.floor(Math.random() * 26)));
 $("#create").onclick = () => { const r = $room.value.trim() || "PARK"; startHost(r.toUpperCase().replace(/[^A-Z0-9]/gi, "")); };
 $("#joinbtn").onclick = () => { if ($room.value.trim()) startClient($room.value.trim().toUpperCase()); };

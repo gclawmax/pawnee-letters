@@ -50,7 +50,9 @@ label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
   <h1>🍩 Pawnee Letters</h1>
   <p>Parks &amp; Rec Love Letter. Draw a card, play a card, sweeten the deal. First to 3 Treats wins the night.</p>
   <label>Your name <input id="name" maxlength="22" placeholder="Guest-Ron-A"></label>
-  <label>Room code <input id="room" maxlength="8" placeholder="e.g. PARK — used for create and join"></label>
+  <label>Room code <input id="room" maxlength="8" placeholder="type a friend's code or roll one"></label>
+  <p style="margin:.3rem 0 0"><button id="rollbtn" class="alt" type="button">🎲 Roll a random code</button></p>
+  <label><input type="checkbox" id="lockopt" style="width:auto;margin-right:6px;vertical-align:middle">🔒 Private table — new players spectate until you invite them to play</label>
   <button id="create">Create game (you host)</button>
   <button id="joinbtn" class="alt">Join game</button>
   <button id="practice" class="alt">🤖 Solo practice — you vs 2 table bots (no internet needed after load)</button>
@@ -72,7 +74,7 @@ label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
 
 <p class="note">Fan project. Unofficial, non-commercial homage to Love Letter (Love Letter is © Alderac/Z-Man). No login, no data collected; your name lives only in this browser tab.</p>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
-<script src="engine.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="engine.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

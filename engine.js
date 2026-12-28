@@ -247,11 +247,11 @@ function nextRound(g) {
   const starter = starters.length ? starters[g.round % starters.length] : 0;
   g.round += 1;
   g.turnStart = starter;
-  for (const p of g.players) { p.hand = []; p.alive = true; p.protected = false; }
+  for (const p of g.players) { p.hand = []; p.alive = p.kicked ? false : true; p.protected = false; } // kicked = benched for good
   g.discard = [];
   g.peek = null;
   g.deck = fullDeck(g._rng);
-  for (const p of g.players) p.hand.push(g.deck.pop());
+  for (const p of g.players) if (!p.kicked) p.hand.push(g.deck.pop());
   g.turn = starter;
   beginTurn(g);
   return true;
