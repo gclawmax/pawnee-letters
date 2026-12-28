@@ -37,7 +37,7 @@ label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
 #log{background:var(--panel);border-radius:10px;padding:10px;font-size:.8rem;line-height:1.5;white-space:pre-wrap;min-height:90px;margin-top:10px;font-family:inherit}
 #ovl{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px}
 #ovl .box{background:var(--panel);border-radius:14px;padding:18px;max-width:480px;max-height:85vh;overflow:auto}
-[hidden]{display:none}
+[hidden]{display:none !important} /* !important needed: #ovl sets display:flex, which beats [hidden] on specificity */
 .note{font-size:.75rem;color:var(--dim);margin-top:14px}
 @media(max-width:520px){.card{width:calc(50% - 8px)}}
 </style>
@@ -68,7 +68,7 @@ label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
 
 <p class="note">Fan project. Unofficial, non-commercial homage to Love Letter (Love Letter is © Alderac/Z-Man). No login, no data collected; your name lives only in this browser tab.</p>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
-<script src="engine.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="engine.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
