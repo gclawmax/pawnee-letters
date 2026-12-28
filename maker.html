@@ -31,6 +31,10 @@ a{color:var(--gold)}
   <div id="backprev"></div>
   <div>
     <input type="file" id="backfile" accept="image/*"><br>
+    <label><input type="checkbox" id="tokopt"> Custom Tokens (name and/or picture for won tokens)</label><br>
+    <input class="txt" id="tokname" placeholder="token name — try: Token of affection" maxlength="30" style="max-width:230px"><br>
+    <input type="file" id="tokfile" accept="image/*"><button class="alt" id="tokclear">clear token image</button>
+    <div id="tokprev" style="width:34px;height:34px;border-radius:5px;background-size:cover;background-color:#222;margin-top:4px"></div><br>
     <button class="alt" id="backclear">Remove photo</button>
     <div class="hint">Resised to ≤512px so it stays small. Shown on face-down cards.</div>
   </div>
@@ -53,7 +57,7 @@ a{color:var(--gold)}
 </div>
 <p><a href="index.html">← Back to the game</a> (after saving, games use your set)</p>
 
-<script src="engine.js?v=10"></script>
+<script src="engine.js?v=12"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -69,7 +73,7 @@ const KINDS = [
   ["swap",    "swap — trade hands"],
   ["boom",    "boom — playing this knocks YOU out"],
 ];
-let set = { name: "My set", back: null, cards: [] };
+let set = { name: "My set", back: null, cards: [], token: null };
 
 function uid() { return "c" + Math.random().toString(36).slice(2, 9); }
 function seedFrom(cards) {
@@ -78,6 +82,7 @@ function seedFrom(cards) {
 // start with saved set if any, else the Pawnee defaults
 const saved = (() => { try { return JSON.parse(localStorage.plSet || "null"); } catch { return null; } })();
 if (saved && saved.cards && saved.cards.length) { set = saved; }
+if (!("token" in set)) set.token = null;
 else { set.cards = seedFrom(getDeck()); }
 
 function renderRows() {
@@ -145,6 +150,10 @@ function shrinkImg(f, cb) {
   img.src = url;
 }
 $("#backfile").onchange = e => { const f = e.target.files[0]; if (f) shrinkImg(f, u => { set.back = u; renderBack(); }); };
+function renderTok() { const t = set.token || {}; $("#tokprev").style.backgroundImage = t.img ? `url("${t.img}")` : "none"; }
+$("#tokopt").onchange = e => { if (!e.target.checked) set.token = null; renderTok(); };
+$("#tokfile").onchange = e => { const f = e.target.files[0]; if (!f) return; if (!set.token) set.token = { name: "Token", img: null }; shrinkImg(f, u => { set.token.img = u; renderTok(); }); };
+$("#tokclear").onclick = () => { if (set.token) set.token.img = null; renderTok(); };
 function validate() {
   if (!set.cards.length) return "Deck is empty.";
   const total = set.cards.reduce((a, c) => a + (+c.c || 0), 0);
@@ -158,8 +167,9 @@ function validate() {
 }
 function serializeForSave() {
   const on = $("#perimg").checked;
+  const tok = $("#tokopt").checked ? { name: $("#tokname").value.trim() || "Token", img: (set.token && set.token.img) || null } : null;
   // unchecked = strip any stale per-card art; checked = keep it (json/share may need it later)
-  return JSON.stringify({ name: set.name, back: set.back, cards: set.cards.map(c => on ? c : (({ img, ...r }) => r)(c)) });
+  return JSON.stringify({ name: set.name, back: set.back, token: tok, cards: set.cards.map(c => on ? c : (({ img, ...r }) => r)(c)) });
 }
 function save(play) {
   const err = validate();
@@ -185,9 +195,11 @@ $("#loadf").onchange = e => {
     try {
       const j = JSON.parse(t);
       if (!j || !Array.isArray(j.cards) || !j.cards.length) throw 0;
-      set = { name: j.name || "Loaded set", back: j.back || null, cards: j.cards.map(c => ({ ...c, id: c.id || uid() })) };
+      set = { name: j.name || "Loaded set", back: j.back || null, token: j.token || null, cards: j.cards.map(c => ({ ...c, id: c.id || uid() })) };
       $("#perimg").checked = j.cards.some(c => c.img);
-      renderRows(); renderBack();
+      $("#tokopt").checked = !!j.token;
+      $("#tokname").value = (j.token && j.token.name) || "";
+      renderRows(); renderBack(); renderTok();
       $("#msg").textContent = "";
     } catch { $("#msg").textContent = "That's not a valid .plset.json file."; }
   });
@@ -195,12 +207,14 @@ $("#loadf").onchange = e => {
 $("#defaults").onclick = () => {
   const btn = $("#defaults");
   // engine.js holds the Pawnee defaults as DEFAULT_CARDS
-  set = { name: "Pawnee Letters", back: null, cards: seedFrom(DEFAULT_CARDS) };
-  renderRows(); renderBack();
+  set = { name: "Pawnee Letters", back: null, cards: seedFrom(DEFAULT_CARDS), token: null };
+  $("#tokopt").checked = false; $("#tokname").value = "";
+  renderRows(); renderBack(); renderTok();
 };
 $("#perimg").checked = set.cards.some(c => c.img);
 $("#perimg").onchange = renderRows;
-renderRows(); renderBack();
+if (set.token) { $("#tokopt").checked = true; $("#tokname").value = set.token.name || ""; }
+renderRows(); renderBack(); renderTok();
 </script>
 </body>
 </html>

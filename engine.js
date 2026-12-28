@@ -44,12 +44,12 @@ function fullDeck(rng) {
 }
 
 // players: [{name}], tokens optional (carried between rounds)
-function newGame({ players, rng = defaultRng(), starter = 0, tokens = null }) {
+function newGame({ players, rng = defaultRng(), starter = 0, tokens = null, target = WIN_TARGET }) {
   const rngF = rng || defaultRng();
   const g = {
     phase: "playing",
     round: 1,
-    target: WIN_TARGET,
+    target: target || WIN_TARGET,
     log: [],
     peek: null, // {by, of, cards} — the last reveal; cleared by each new play
     players: players.map((p, i) => ({

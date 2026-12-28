@@ -38,5 +38,8 @@ Adding a genuinely new `kind` needs a handler in `engine.js` (play + legalAction
 
 Fan project, non-commercial. Love Letter is © Alderac Entertainment Group / Z-Man Games; Parks & Rec is © NBC. Made for fun.
 
+## Tokens
+Won tokens show as donuts by default. In the Set Generator, tick **Custom Tokens** to rename them (e.g. "Token of affection") and/or upload one small image used per won token — it's saved in your `.plset.json`, so friends who load your shared file get your token skin too. The lobby's **Tokens to win** selector (2–7) sets how many tokens end a match; the host's pick applies to the table, and everyone's screen shows "first to N" in the top bar.
+
 ## Favourite sets
 `sets/sets.json` lists community decks (same .plset.json format the Set Generator exports). They appear in the lobby's 'Table set' dropdown; the host's pick is the table's deck and guests sync to it automatically. Made a great set? Send your .plset.json to Matt — it lands in `sets/` + `sets.json` and everyone gets it. New sets are smoke-tested at 2/3/4 players by `tests/engine.test.cjs`.

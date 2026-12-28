@@ -19,6 +19,9 @@ try {
     if (mySet.back) document.documentElement.style.setProperty("--backimg", `url("${mySet.back}")`);
   }
 } catch { /* bad plSet JSON: play with default deck */ }
+const TOK = (() => { try { const s = JSON.parse(LS.plSet || "null"); return Object.assign({ name: "Token", img: null }, (s && s.token) || {}); } catch { return { name: "Token", img: null }; } })();
+const tokStr = n => n ? (TOK.img ? ('<img class="tokpic" src="' + TOK.img + '">').repeat(n) : "🍩".repeat(n)) : "";
+const tokWord = n => TOK.name + (n === 1 ? "" : "s");
 // Face art lives only on the device that made it (too big for the public broker).
 const LOCAL_IMG = new Map(getDeck().filter(c => c.img).map(c => [c.id, c.img]));
 const AUTO_DECK = getDeck(); // whatever booted: your saved Maker set, else Pawnee default
@@ -29,6 +32,7 @@ fetch("sets/sets.json").then(r => r.ok ? r.json() : []).then(list => {
   const sel = $("#setsel");
   list.forEach(f => { const o = document.createElement("option"); o.value = f.file; o.textContent = "⭐ " + f.name; sel.appendChild(o); });
 }).catch(() => {}); // file:// or offline: dropdown stays default-only
+const winTarget = () => { const el = $("#toktarget"); return +((el && el.value) || 3) || 3; };
 function pickSetThen(start) {
   const f = $("#setsel") && $("#setsel").value;
   if (!f) { useDeck(AUTO_DECK); start(); return; }
@@ -195,7 +199,7 @@ function render() {
   if (!S) return;
   $("#lobby").hidden = true; $("#game").hidden = false;
   const hostName = (S.players.find(p => p.id === (App.isHost ? me.id : App.hostId)) || {}).name || "?";
-  $("#roomtag").textContent = `Room ${App.room}${S.locked ? " 🔒" : ""} · host: ${hostName}${App.mySeat === null ? (S.locked ? " · spectating — the host invites seats" : " · spectating") : ""}`;
+  $("#roomtag").textContent = `Room ${App.room}${S.locked ? " 🔒" : ""} · host: ${hostName}${App.mySeat === null ? (S.locked ? " · spectating — the host invites seats" : " · spectating") : ""} · first to ${S.target || 3} ${tokWord(S.target || 3)}`;
   $("#deckc").textContent = `Round ${S.round} · deck: ${S.deck.length} cards`;
 
   $("#players").innerHTML = "";
@@ -204,7 +208,7 @@ function render() {
     d.className = "pl" + (p.seat === App.mySeat ? " me" : "") + (p.alive ? "" : " dead") + (p.protected ? " shield" : "") + (S.phase === "playing" && S.turn === p.seat ? " acting" : "");
     // card backs only — this strip shows who's alive and how many they hold; your own hand renders once, in #hand below
     const hands = p.hand.map(() => cardEl(null, false));
-    d.innerHTML = `<b>${p.name}</b>${p.tokens ? "🍩".repeat(p.tokens) : ""}${p.protected ? " · shielded" : ""}${p.alive ? "" : (p.kicked ? " · kicked" : " · out")}`;
+    d.innerHTML = `<b>${p.name}</b>${tokStr(p.tokens)}${p.protected ? " · shielded" : ""}${p.alive ? "" : (p.kicked ? " · kicked" : " · out")}`;
     hands.forEach(h => d.appendChild(h));
     if (App.isHost && !p.kicked && p.id !== me.id && S.players.filter(q => !q.kicked).length > 2) {
       const kb = document.createElement("button");
@@ -227,7 +231,7 @@ function render() {
       b.disabled = n < 2;
       b.onclick = () => {
         App.pick = null;
-        App.S = newGame({ players: S.players.map(p => ({ name: p.name, id: p.id })), starter: 0 });
+        App.S = newGame({ players: S.players.map(p => ({ name: p.name, id: p.id })), starter: 0, target: S.target || winTarget() });
         App.S._lastAct = Date.now();
         broadcast();
       };
@@ -291,7 +295,7 @@ function render() {
     box.innerHTML = h;
     const b = $("#nextr"); if (b) b.onclick = () => { App.pick = null; if (nextRound(App.S)) { App.S._lastAct = Date.now(); broadcast(); } };
     const rb = $("#rematch"); if (rb) rb.onclick = () => {
-      App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby reopened."], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
+      App.S = { phase: "lobby", round: 1, target: (App.S && App.S.target) || 3, log: ["Lobby reopened."], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
         locked: S.locked, pending: [], denied: S.denied || [],
         players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
       broadcast();
@@ -374,7 +378,7 @@ function startHost(room) {
   me.name = cleanName($("#name").value);
   App.isHost = true; App.bots = []; App.room = room; App.topic = "pawnee-letters/v1/" + room.toLowerCase();
   App.mySeat = 0;
-  App.S = { phase: "lobby", round: 1, target: 3, log: ["Lobby open — send friends the code " + room], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
+  App.S = { phase: "lobby", round: 1, target: winTarget(), log: ["Lobby open — send friends the code " + room], peek: null, deck: [], discard: [], turn: 0, turnStart: 0,
     locked: !!$("#lockopt").checked, pending: [], denied: [],
     players: [{ seat: 0, id: me.id, name: cleanName(me.name), tokens: 0, hand: [], alive: true, protected: false }] };
   App.deadline = Date.now();
@@ -390,7 +394,7 @@ function startPractice() {
   App.S = newGame({ players: [
     { name: me.name, id: me.id },
     { name: "Bot Andy", id: "bot1" },
-    { name: "Bot April", id: "bot2" }], starter: 0 });
+    { name: "Bot April", id: "bot2" }], starter: 0, target: winTarget() });
   App.S._lastAct = Date.now();
   LS.plname = me.name;
   render();

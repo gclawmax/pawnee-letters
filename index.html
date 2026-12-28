@@ -43,18 +43,20 @@ label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
 [hidden]{display:none !important} /* !important needed: #ovl sets display:flex, which beats [hidden] on specificity */
 .note{font-size:.75rem;color:var(--dim);margin-top:14px}
 @media(max-width:520px){.card{width:calc(50% - 8px)}}
+.tokpic{height:1.05em;vertical-align:-.15em;border-radius:3px}
 </style>
 </head>
 <body>
 <div id="lobby">
   <h1>🍩 Pawnee Letters</h1>
-  <p>Parks &amp; Rec Love Letter. Draw a card, play a card, sweeten the deal. First to 3 Treats wins the night.</p>
+  <p>Parks &amp; Rec Love Letter. Draw a card, play a card, sweeten the deal. Collect Tokens — first to 3 wins the night (hosts set the target).</p>
   <label>Your name <input id="name" maxlength="22" placeholder="Guest-Ron-A"></label>
   <label>Room code <input id="room" maxlength="8" placeholder="type a friend's code or roll one"></label>
   <p style="margin:.3rem 0 0"><button id="rollbtn" class="alt" type="button">🎲 Roll a random code</button></p>
   <label><input type="checkbox" id="lockopt" style="width:auto;margin-right:6px;vertical-align:middle">🔒 Private table — new players spectate until you invite them to play</label>
   <label>Table set <select id="setsel" style="display:block;width:100%;margin-top:4px"><option value="">Pawnee default (or your saved Maker set)</option></select></label>
   <p class="hint" style="font-size:.75rem">Your pick applies when YOU host or practice. Joining a table? You play whatever deck the host picked.</p>
+  <label>Tokens to win <select id="toktarget"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select> — your pick when hosting; at someone else's table you play by their number</label>
   <button id="create">Create game (you host)</button>
   <button id="joinbtn" class="alt">Join game</button>
   <button id="practice" class="alt">🤖 Solo practice — you vs 2 table bots (no internet needed after load)</button>
@@ -76,7 +78,7 @@ label{display:block;margin:.5rem 0;font-size:.85rem;color:var(--dim)}
 
 <p class="note">Fan project. Unofficial, non-commercial homage to Love Letter (Love Letter is © Alderac/Z-Man). No login, no data collected; your name lives only in this browser tab.</p>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
-<script src="engine.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="engine.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

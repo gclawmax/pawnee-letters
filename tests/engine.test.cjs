@@ -148,4 +148,19 @@ if (r2.duoWins === 0) throw new Error("custom duo pair never fired — auto-pair
     console.log(`OK [favourite]: ${j.name} plays clean at 2/3/4 players`);
   }
 }
+{ // configurable win target
+  const rng = mulberry32(9090);
+  for (let m = 0; m < 40; m++) {
+    const g = newGame({ players: [{ name: "A" }, { name: "B" }, { name: "C" }], rng, target: 2 });
+    let steps = 0;
+    while (g.phase !== "matchOver") {
+      if (++steps > 500) throw new Error("target-2 match did not terminate");
+      if (g.phase === "roundOver") { if (!nextRound(g)) throw new Error("nextRound refused"); continue; }
+      const acts = legalActions(g, g.turn);
+      play(g, g.turn, acts[Math.floor(rng() * acts.length)]);
+    }
+    if (g.players[g.champ].tokens !== 2) throw new Error("match ended at " + g.players[g.champ].tokens + " tokens");
+  }
+  console.log("OK [target]: first-to-2 nights end at exactly 2");
+}
 console.log("ALL GOOD");
