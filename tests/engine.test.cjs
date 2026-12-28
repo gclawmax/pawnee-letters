@@ -101,4 +101,27 @@ if (r2.duoWins === 0) throw new Error("custom duo pair never fired — auto-pair
   if (!champ || champ.tokens < 3 || champ.name === "C") throw new Error("kicked table: bad champion");
   console.log("OK [kicked bench]: benched player skipped all match, ran to completion");
 }
+// ---- Snoop (peek): the reveal must survive the play that created it.
+// Bug (fixed 28 Dec): beginTurn cleared g.peek inside the same synchronous
+// play() call, so no broadcast ever carried a reveal and no client ever saw it.
+{
+  useDeck([
+    { id: "t-peek", name: "Snoop", v: 2, c: 3, kind: "peek", text: "peek a hand" },
+    { id: "t-dud", name: "Dud", v: 1, c: 8, kind: "plain", text: "-" },
+  ]);
+  const rng = mulberry32(99);
+  const g = newGame({ players: [{ name: "A" }, { name: "B" }], rng });
+  g.players[0].hand = ["t-peek", "t-dud"];
+  g.players[1].hand = ["t-dud"];
+  g.turn = 0;
+  if (!play(g, 0, { ci: 0, target: 1 })) throw new Error("snoop play rejected");
+  if (!g.peek || g.peek.by !== 0 || g.peek.of !== 1 || !g.peek.cards.includes("t-dud"))
+    throw new Error("snoop reveal lost inside play() — clients could never render it");
+  const s = g.turn;
+  const a = legalActions(g, s)[0];
+  const wasPeek = g.players[s].hand[a.ci] === "t-peek";
+  play(g, s, a);
+  if (!wasPeek && g.peek && g.peek.by === 0) throw new Error("stale snoop survived the next play");
+  console.log("OK [snoop]: reveal survives its play, replaced by the next one");
+}
 console.log("ALL GOOD");

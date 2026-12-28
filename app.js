@@ -45,7 +45,7 @@ const App = {
   mySeat: null,
   pick: null,         // {ci, target} staged picker
   nudges: 12,         // join-request retries before giving up
-  lastPeek: "",
+  lastPeek: "", peekShow: null,
   deadline: 0,
 };
 
@@ -266,6 +266,7 @@ function render() {
   const ovl = $("#ovl"), box = $("#ovlbox");
   ovl.hidden = true;
   if (S.phase === "roundOver" || S.phase === "matchOver") {
+    App.peekShow = null; // the round reveal shows every hand anyway
     ovl.hidden = false;
     let h = `<h2>${S.phase === "matchOver" ? "🏆 " + (S.players[S.champ] || {}).name + " wins the night!" : "Round over — the reveal"}</h2>`;
     h += S.players.map(p => `${p.name}: ${p.hand.map(id => CARD_BY_ID[id].name).join(" + ") || "empty hand"}`).join("<br>");
@@ -281,13 +282,13 @@ function render() {
       broadcast();
     };
   } else if (S.peek && S.peek.by === App.mySeat) {
-    const key = JSON.stringify(S.peek) + S.log.length;
-    if (key !== App.lastPeek) {
-      App.lastPeek = key;
-      ovl.hidden = false;
-      box.innerHTML = `<h2>👀 April Ludgate snoop</h2><p>You snooped on <b>${pname(S.peek.of)}</b>. Their hand:</p><div id="peekcard"></div><p><button onclick="this.closest('#ovl').hidden=true">Close</button></p>`;
-      const pc = $("#peekcard"); pc.appendChild(cardEl(CARD_BY_ID[S.peek.card], true));
-    }
+    const key = JSON.stringify(S.peek) + S.round + S.log.length;
+    if (key !== App.lastPeek) { App.lastPeek = key; App.peekShow = S.peek; } // hold it locally so later state messages cannot erase the reveal
+  }
+  if (App.peekShow && S.phase === "playing" && App.mySeat !== null && App.mySeat >= 0) {
+    ovl.hidden = false;
+    box.innerHTML = `<h2>👀 Snoop</h2><p>You snooped on <b>${pname(App.peekShow.of)}</b>. Their hand:</p><div id="peekcard"></div><p><button onclick="App.peekShow=null;render()">Seen</button></p>`;
+    const pc = $("#peekcard"); App.peekShow.cards.forEach(id => { if (CARD_BY_ID[id]) pc.appendChild(cardEl(CARD_BY_ID[id], true)); });
   }
 }
 
@@ -417,4 +418,4 @@ $("#sheetbtn").onclick = () => {
   box.dataset.sheet = "1";
   ovl.hidden = false;
 };
-$("#ovl").onclick = e => { if (e.target.id === "ovl") e.target.hidden = true; }; // backdrop tap dismisses
+$("#ovl").onclick = e => { if (e.target.id === "ovl" && !App.peekShow) e.target.hidden = true; }; // snoop pins until Seen // backdrop tap dismisses

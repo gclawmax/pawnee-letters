@@ -51,7 +51,7 @@ function newGame({ players, rng = defaultRng(), starter = 0, tokens = null }) {
     round: 1,
     target: WIN_TARGET,
     log: [],
-    peek: null, // {by: seat, of: seat, card}
+    peek: null, // {by, of, cards} — the last reveal; cleared by each new play
     players: players.map((p, i) => ({
       seat: i,
       id: p.id,
@@ -80,7 +80,6 @@ function aliveOthers(g, seat) {
 function beginTurn(g) {
   const p = g.players[g.turn];
   p.protected = false; // shield lasts until your next turn
-  g.peek = null;
   if (g.deck.length === 0) return endRound(g, "deck");
   p.hand.push(g.deck.pop()); // draw 1 → hand of 2
   g.phase = "playing";
@@ -176,6 +175,7 @@ function play(g, seat, act) {
   const ok = legal.some(a => a.ci === act.ci && a.target === (act.target === undefined ? null : act.target) &&
     (a.name ? a.name === act.name : !act.name));
   if (!ok) return false;
+  g.peek = null; // each play replaces the previous reveal (was cleared inside beginTurn, i.e. before any client could see it)
   const me = g.players[seat];
   const card = CARD_BY_ID[me.hand[act.ci]];
   me.hand.splice(act.ci, 1);
@@ -191,7 +191,7 @@ function play(g, seat, act) {
       }
       break;
     case "peek":
-      if (tgt && tgt.hand.length) { g.peek = { by: seat, of: tgt.seat, card: tgt.hand[0] }; log(g, `${me.name} snoops on ${tgt.name}.`); }
+      if (tgt && tgt.hand.length) { g.peek = { by: seat, of: tgt.seat, cards: tgt.hand.slice() }; log(g, `${me.name} snoops on ${tgt.name}.`); }
       break;
     case "compare":
       if (tgt && tgt.hand.length && me.hand.length) {
