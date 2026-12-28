@@ -11,6 +11,14 @@ const $ = s => document.querySelector(s);
 // ---------- identity ----------
 const LS = window.localStorage;
 const me = { id: LS.plid || (LS.plid = "id" + Math.random().toString(36).slice(2, 10)), name: LS.plname || "" };
+// Set Generator support: local custom deck + photo card backs (written by maker.html)
+try {
+  const mySet = JSON.parse(LS.plSet || "null");
+  if (mySet && Array.isArray(mySet.cards) && mySet.cards.length) {
+    useDeck(mySet.cards);
+    if (mySet.back) document.documentElement.style.setProperty("--backimg", `url("${mySet.back}")`);
+  }
+} catch { /* bad plSet JSON: play with default deck */ }
 
 // ---------- shared UI helpers ----------
 function cardEl(card, faceUp, clickable) {
@@ -77,7 +85,7 @@ function pub(m) { if (App.C && App.C.connected) App.C.publish(App.topic, JSON.st
 function broadcast() {
   if (App.S) App.S._lastBcast = Date.now();
   const s = serialize(App.S);
-  pub({ t: "st", host: me.id, s });
+  pub({ t: "st", host: me.id, s, cards: getDeck() }); // clients run the host's deck — card ids must match
   if (App.isHost) render(); // host's own UI updates via the same render path
 }
 function serialize(g) {
@@ -127,6 +135,7 @@ function hostApply(m) {
 function onNet(m) {
   if (App.isHost) { hostApply(m); return; }
   if (m.t === "st" && m.s) {
+    if (m.cards) useDeck(m.cards);
     App.S = m.s;
     App.hostId = m.host;
     App.mySeat = App.S.players.findIndex(p => p.id === me.id);

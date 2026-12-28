@@ -1,7 +1,7 @@
-// Self-test: thousands of random bot games; asserts invariants. Run: node tests/engine.test.cjs
+// Self-test: thousands of random bot games per deck; asserts invariants.
+// Run: node tests/engine.test.cjs
 'use strict';
-const { newGame, play, legalActions, nextRound, CARD_BY_ID, CARDS } = require("../engine.js");
-const DECK_N = CARDS.reduce((a, c) => a + c.c, 0); // deck size follows the card list, never hardcoded
+const { newGame, play, legalActions, nextRound, getDeck, useDeck } = require("../engine.js");
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -13,38 +13,71 @@ function mulberry32(seed) {
   };
 }
 
-let checked = 0, rejects = 0, comboWins = 0;
-for (let game = 0; game < 3000; game++) {
-  const n = 2 + (game % 3); // 2,3,4 players
-  const rng = mulberry32(game + 1);
-  const players = Array.from({ length: n }, (_, i) => ({ name: "Bot" + i }));
-  let g = newGame({ players, rng });
-  let steps = 0;
-  while (g.phase !== "matchOver") {
-    if (++steps > 500) throw new Error(`game ${game}: match did not terminate`);
-    if (g.phase === "roundOver") {
-      if (!nextRound(g)) throw new Error(`game ${game}: nextRound refused in roundOver`);
-      continue;
+// Run `games` seeded bot games on the currently-loaded deck.
+// Also asserts: every play of a combo/plain card while holding its partner
+// (the other combo/plain card) wins the round with a Treat.
+function runGames(games, label) {
+  const byId = Object.fromEntries(getDeck().map(c => [c.id, c]));
+  const DECK_N = getDeck().reduce((a, c) => a + c.c, 0);
+  let checked = 0, rejects = 0, duoWins = 0, duoViolations = 0;
+  for (let game = 0; game < games; game++) {
+    const n = 2 + (game % 3); // 2,3,4 players
+    const rng = mulberry32(game + 1);
+    const players = Array.from({ length: n }, (_, i) => ({ name: "Bot" + i }));
+    let g = newGame({ players, rng });
+    let steps = 0;
+    while (g.phase !== "matchOver") {
+      if (++steps > 500) throw new Error(`${label} game ${game}: match did not terminate`);
+      if (g.phase === "roundOver") {
+        if (!nextRound(g)) throw new Error(`${label} game ${game}: nextRound refused in roundOver`);
+        continue;
+      }
+      // invariant: full deck conserved, hands <= 2
+      const total = g.deck.length + g.discard.length + g.players.reduce((a, p) => a + p.hand.length, 0);
+      if (total !== DECK_N) throw new Error(`${label} game ${game}: card conservation broken (${total}/${DECK_N})`);
+      for (const p of g.players) if (p.hand.length > 2) throw new Error(`${label} game ${game}: hand > 2`);
+      const seat = g.turn;
+      const legal = legalActions(g, seat);
+      if (!legal.length) throw new Error(`${label} game ${game}: no legal actions for seat ${seat} in phase ${g.phase}`);
+      const act = legal[Math.floor(rng() * legal.length)];
+      // pre-play spot-checks: wrong seat and off-hand index must both be rejected
+      if (rng() < 0.05) {
+        if (play(g, (seat + 1) % n, act)) throw new Error("play from wrong seat accepted!");
+        if (play(g, seat, { ci: 99 })) throw new Error("off-hand card play accepted!");
+        rejects++;
+      }
+      const handIds = g.players[seat].hand;
+      const handKinds = handIds.map(id => byId[id].kind);
+      // a "duo play" = two DIFFERENT cards, both combo/plain (ben+ben is not a duo)
+      const wasDuo = handIds.length === 2 && handIds[0] !== handIds[1] && handKinds.every(k => k === "combo" || k === "plain");
+      const tk = g.players[seat].tokens;
+      if (!play(g, seat, act)) throw new Error(`${label} game ${game}: legal action refused`);
+      if (wasDuo) {
+        if (g.players[seat].tokens === tk + 1 && g.phase !== "playing") duoWins++;
+        else duoViolations++;
+      }
     }
-    // invariant: full deck conserved, hands <= 2
-    const total = g.deck.length + g.discard.length + g.players.reduce((a, p) => a + p.hand.length, 0);
-    if (total !== DECK_N) throw new Error(`game ${game}: card conservation broken (${total}/${DECK_N})`);
-    for (const p of g.players) if (p.hand.length > 2) throw new Error(`game ${game}: hand > 2`);
-    const seat = g.turn;
-    const legal = legalActions(g, seat);
-    if (!legal.length) throw new Error(`game ${game}: no legal actions for seat ${seat} in phase ${g.phase}`);
-    const act = legal[Math.floor(rng() * legal.length)];
-    // pre-play spot-checks: wrong seat and off-hand index must both be rejected
-    if (rng() < 0.05) {
-      if (play(g, (seat + 1) % n, act)) throw new Error("play from wrong seat accepted!");
-      if (play(g, seat, { ci: 99 })) throw new Error("off-hand card play accepted!");
-      rejects++;
-    }
-    if (!play(g, seat, act)) throw new Error(`game ${game}: legal action refused`);
-    if (g.log.some(l => l.includes("greatest duo"))) comboWins++;
+    const champ = g.players[g.champ];
+    if (!champ || champ.tokens < 3) throw new Error(`${label} game ${game}: matchOver without a 3-treat champ`);
+    checked++;
   }
-  const champ = g.players[g.champ];
-  if (!champ || champ.tokens < 3) throw new Error(`game ${game}: matchOver without a 3-treat champ`);
-  checked++;
+  console.log(`OK [${label}]: ${checked} matches, ${rejects} illegal plays rejected, ${duoWins} duo wins seen, ${duoViolations} violations`);
+  return { duoWins, duoViolations };
 }
-console.log(`OK: ${checked} matches, ${rejects} illegal plays rejected, ${comboWins} Ben/Chris combo wins seen`);
+
+const r1 = runGames(3000, "pawnee");
+if (r1.duoViolations > 0 || r1.duoWins === 0) throw new Error("duo rule broken on default deck");
+
+// ---- custom set (what the Set Generator produces): 13 cards, made-up duo pair ----
+useDeck([
+  { id: "spark",  name: "Spark",   v: 1, c: 5, kind: "guess",   text: "name a card" },
+  { id: "visor",  name: "Visor",   v: 3, c: 2, kind: "compare", text: "compare" },
+  { id: "ward",   name: "Ward",    v: 4, c: 2, kind: "shield",  text: "shield" },
+  { id: "duo1",   name: "Duo One", v: 6, c: 2, kind: "combo",   text: "duo" },
+  { id: "duo2",   name: "Duo Two", v: 6, c: 2, kind: "plain",   text: "duo partner" },
+  { id: "kaboom", name: "Kaboom",  v: 9, c: 2, kind: "boom",    text: "self-out" },
+]);
+const r2 = runGames(1000, "custom");
+if (r2.duoViolations > 0) throw new Error("duo rule broken on custom deck");
+if (r2.duoWins === 0) throw new Error("custom duo pair never fired — auto-pairing suspect");
+console.log("ALL GOOD");

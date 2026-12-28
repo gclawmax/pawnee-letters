@@ -4,7 +4,7 @@
 // `kind` handlers live further down; adding a NEW kind needs a handler there + in legalActions.
 'use strict';
 
-const CARDS = [
+const DEFAULT_CARDS = [
   { id: "burt",    name: "Burt Macklin",         v: 1, c: 5, kind: "guess",   text: "When played: name a card and choose a player. If they hold it, they're out." },
   { id: "aprilm",  name: "April Ludgate",        v: 2, c: 2, kind: "peek",    text: "When played: peek at one player's hand." },
   { id: "ron",     name: "Ron Swanson",          v: 3, c: 2, kind: "compare", text: "Compare hands with a player. Lower value is out. Ties: nothing happens." },
@@ -16,7 +16,13 @@ const CARDS = [
   { id: "perverse",name: "Perversive Peter",     v: 8, c: 1, kind: "swap",    text: "Trade hands with another player." },
   { id: "pitgop",  name: "Pit Gopher",           v: 9, c: 1, kind: "boom",    text: "If you play this, you're out. Do not touch the gopher." },
 ];
-const CARD_BY_ID = Object.fromEntries(CARDS.map((c, i) => [c.id, CARDS[i]]));
+let CARDS = DEFAULT_CARDS;
+let CARD_BY_ID = Object.fromEntries(CARDS.map((c, i) => [c.id, CARDS[i]]));
+const getDeck = () => CARDS; // live read (custom sets swap the binding)
+function useDeck(cards) {
+  CARDS = cards;
+  CARD_BY_ID = Object.fromEntries(cards.map(c => [c.id, c]));
+}
 const WIN_TARGET = 3; // treats first to 3 wins the night
 const MAX_HAND = 2;
 
@@ -197,9 +203,10 @@ function play(g, seat, act) {
       }
       break;
     case "combo": case "plain": {
-      const other = card.id === "ben" ? "chris" : "ben";
-      if (me.hand.includes(other)) {
-        log(g, `${me.name} plays ${card.name} holding ${CARD_BY_ID[other].name} — Pawnee's greatest duo! Round won.`);
+      // duo = play one combo/plain card while holding the other (sets define their own pair)
+      const other = me.hand.find(id => id !== card.id && CARD_BY_ID[id] && (CARD_BY_ID[id].kind === "combo" || CARD_BY_ID[id].kind === "plain"));
+      if (other) {
+        log(g, `${me.name} plays ${card.name} holding ${CARD_BY_ID[other].name} — greatest duo! Round won.`);
         me.tokens += 1;
         g.phase = me.tokens >= g.target ? "matchOver" : "roundOver";
         if (g.phase === "matchOver") g.champ = seat;
@@ -254,4 +261,4 @@ function nextRound(g) {
 const _newGame = newGame;
 newGame = function (opts) { const g = _newGame(opts); g.turnStart = opts.starter || 0; return g; };
 
-if (typeof module !== "undefined") module.exports = { CARDS, CARD_BY_ID, newGame, play, legalActions, optionsFor, nextRound, WIN_TARGET };
+if (typeof module !== "undefined") module.exports = { getDeck, useDeck, CARD_BY_ID, newGame, play, legalActions, optionsFor, nextRound, WIN_TARGET };
