@@ -1,11 +1,11 @@
-// Pawnee Letters — rules engine (Parks & Rec reskin of Love Letter, 2nd-ed 32-card deck)
-// Pure logic, no DOM. Client-authoritative by design (party game among friends).
+// Pawnee Letters — rules engine (Parks & Rec reskin of Love Letter, 21-card deck).
+// RE-SKIN GUIDE: this file is the whole theme. Rules key off `kind`, never names.
+// To reskin: edit CARDS (name/v/c/text/kind) + the title & colours in index.html.
+// `kind` handlers live further down; adding a NEW kind needs a handler there + in legalActions.
 'use strict';
 
 const CARDS = [
-  { id: "andy",    name: "Andy Dwyer",           v: 1, c: 4, kind: "guess",   text: "When played: name a card and choose a player. If they hold it, they're out." },
-  { id: "jerry",   name: "Jerry Gammich",        v: 1, c: 2, kind: "guess",   text: "Same trick as Andy, less fun at parties." },
-  { id: "burt",    name: "Burt Mackey",          v: 1, c: 2, kind: "guess",   text: "The FBI's finest. Name a card to sniff out." },
+  { id: "burt",    name: "Burt Macklin",         v: 1, c: 5, kind: "guess",   text: "When played: name a card and choose a player. If they hold it, they're out." },
   { id: "aprilm",  name: "April Ludgate",        v: 2, c: 2, kind: "peek",    text: "When played: peek at one player's hand." },
   { id: "ron",     name: "Ron Swanson",          v: 3, c: 2, kind: "compare", text: "Compare hands with a player. Lower value is out. Ties: nothing happens." },
   { id: "donna",   name: "Donna Meagle",         v: 4, c: 2, kind: "shield",  text: "Treat yo self: protected from other players' cards until your next turn." },

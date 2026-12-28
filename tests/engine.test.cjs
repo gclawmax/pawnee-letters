@@ -1,6 +1,7 @@
 // Self-test: thousands of random bot games; asserts invariants. Run: node tests/engine.test.cjs
 'use strict';
-const { newGame, play, legalActions, nextRound, CARD_BY_ID } = require("../engine.js");
+const { newGame, play, legalActions, nextRound, CARD_BY_ID, CARDS } = require("../engine.js");
+const DECK_N = CARDS.reduce((a, c) => a + c.c, 0); // deck size follows the card list, never hardcoded
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -25,9 +26,9 @@ for (let game = 0; game < 3000; game++) {
       if (!nextRound(g)) throw new Error(`game ${game}: nextRound refused in roundOver`);
       continue;
     }
-    // invariant: 32 cards conserved, hands <= 2
+    // invariant: full deck conserved, hands <= 2
     const total = g.deck.length + g.discard.length + g.players.reduce((a, p) => a + p.hand.length, 0);
-    if (total !== 24) throw new Error(`game ${game}: card conservation broken (${total}/24)`);
+    if (total !== DECK_N) throw new Error(`game ${game}: card conservation broken (${total}/${DECK_N})`);
     for (const p of g.players) if (p.hand.length > 2) throw new Error(`game ${game}: hand > 2`);
     const seat = g.turn;
     const legal = legalActions(g, seat);

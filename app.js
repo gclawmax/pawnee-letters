@@ -345,3 +345,13 @@ $("#create").onclick = () => { const r = $room.value.trim() || "PARK"; startHost
 $("#joinbtn").onclick = () => { if ($room.value.trim()) startClient($room.value.trim().toUpperCase()); };
 $("#practice").onclick = startPractice;
 $("#syncbtn").onclick = () => { if (App.isHost) broadcast(); else pub({ t: "hello", name: cleanName($name.value) }); };
+$("#sheetbtn").onclick = () => {
+  const ovl = $("#ovl"), box = $("#ovlbox");
+  if (!ovl.hidden && box.dataset.sheet) { ovl.hidden = true; return; }
+  box.innerHTML = `<h2>The cards</h2>` +
+    CARDS.map(c => `<div style="margin:.35rem 0"><b>${c.name}</b> ×${c.c} <span style="color:var(--dim)">(v${c.v})</span> — ${c.text}</div>`).join("") +
+    `<p><button onclick="document.querySelector('#ovl').hidden=true">Close</button></p>`;
+  box.dataset.sheet = "1";
+  ovl.hidden = false;
+};
+$("#ovl").onclick = e => { if (e.target.id === "ovl") e.target.hidden = true; }; // backdrop tap dismisses

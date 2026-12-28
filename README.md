@@ -10,7 +10,17 @@ A Parks & Rec–themed [Love Letter](https://en.wikipedia.org/wiki/Love_Letter_(
 4. Round ends when the deck runs dry or everyone else is out; highest remaining card wins the round (ties → discard-pile sum). First to **3 Treats** wins the night.
 5. Alone? **Solo practice** on the landing page: you vs 2 table bots, no broker needed after load — good for learning the cards on a phone.
 
-**Cards** (24-card deck, 12 card names): Andy/Jerry/Burt (guess-a-card duels), April (peek), Ron (compare-and-out), Donna (shield), Leslie & Tammy (force redraw), Ben + Chris (play one holding the other = instant round win), Perversive Peter (trade hands), Pit Gopher (playing it = you're out).
+**Cards** (21-card deck, 10 card names): Burt Macklin ×5 (guess-a-card duel — the "Guard" slot), April (peek), Ron (compare-and-out), Donna (shield), Leslie & Tammy (force redraw), Ben + Chris (play one holding the other = instant round win), Perversive Peter (trade hands), Pit Gopher (playing it = you're out). A full reminder list is in-game: the **📋 Cards** button in the top bar.
+
+## Reskinning (the format is the point)
+
+The Love Letter *format* lives in `engine.js` and is theme-free: rules key off a card's `kind` (`guess`, `peek`, `compare`, `shield`, `force`, `combo`, `swap`, `boom`…), never off names. To build your own deck:
+
+1. Copy the repo. Edit the `CARDS` array at the top of `engine.js` — each card is `{id, name, value, copies, kind, text}`. That drives the deck, the bots, the discard pile and the 📋 reminder sheet.
+2. Keep values 1–9 and the same kind mix and it plays like Love Letter; the bot AI and the 3000-game self-test (`node tests/engine.test.cjs`) adapt to whatever deck you define.
+3. Change the flavour in `index.html`: title, `:root` colours.
+
+Adding a genuinely new `kind` needs a handler in `engine.js` (play + legalActions) — copy the `guess` one as a template.
 
 ## How it works
 
